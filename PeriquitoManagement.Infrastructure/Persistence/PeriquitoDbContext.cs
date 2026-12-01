@@ -36,6 +36,10 @@ public partial class PeriquitoDbContext : DbContext
 
     public virtual DbSet<KitchenTicketLine> KitchenTicketLines { get; set; }
 
+    public virtual DbSet<CashSession> CashSessions { get; set; }
+
+    public virtual DbSet<CashMovement> CashMovements { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Category>(entity =>
@@ -173,6 +177,11 @@ public partial class PeriquitoDbContext : DbContext
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("id");
             entity.Property(e => e.ClosedAt).HasColumnName("closed_at");
+            entity.Property(e => e.CancellationReason).HasMaxLength(30).HasColumnName("cancellation_reason");
+            entity.Property(e => e.CancellationDetails).HasMaxLength(500).HasColumnName("cancellation_details");
+            entity.Property(e => e.CancellationNotes).HasMaxLength(500).HasColumnName("cancellation_notes");
+            entity.Property(e => e.CancelledAt).HasColumnName("cancelled_at");
+            entity.Property(e => e.CancelledByUserId).HasColumnName("cancelled_by_user_id");
             entity.Property(e => e.Notes)
                 .HasMaxLength(1000)
                 .HasColumnName("notes");
@@ -197,6 +206,8 @@ public partial class PeriquitoDbContext : DbContext
                 .HasForeignKey(d => d.WaiterId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("orders_waiter_id_fkey");
+            entity.HasOne(e => e.CancelledByUser).WithMany().HasForeignKey(e => e.CancelledByUserId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("orders_cancelled_by_user_id_fkey");
         });
 
         modelBuilder.Entity<OrderDetail>(entity =>
@@ -278,11 +289,64 @@ public partial class PeriquitoDbContext : DbContext
             entity.Property(e => e.TotalAmount)
                 .HasPrecision(12, 2)
                 .HasColumnName("total_amount");
+            entity.Property(e => e.PaymentMethod).HasMaxLength(10).HasColumnName("payment_method");
+            entity.Property(e => e.ReceivedAmount).HasPrecision(12, 2).HasColumnName("received_amount");
+            entity.Property(e => e.ChangeAmount).HasPrecision(12, 2).HasColumnName("change_amount");
+            entity.Property(e => e.PaymentReference).HasMaxLength(100).HasColumnName("payment_reference");
+            entity.Property(e => e.YapeConfirmed).HasColumnName("yape_confirmed");
+            entity.Property(e => e.CashSessionId).HasColumnName("cash_session_id");
 
             entity.HasOne(d => d.Order).WithOne(p => p.Sale)
                 .HasForeignKey<Sale>(d => d.OrderId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("sales_order_id_fkey");
+            entity.HasOne(d => d.CashSession).WithMany(p => p.Sales).HasForeignKey(d => d.CashSessionId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("sales_cash_session_id_fkey");
+        });
+
+        modelBuilder.Entity<CashSession>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("cash_sessions_pkey");
+            entity.ToTable("cash_sessions");
+            entity.HasIndex(e => e.OpenedAt, "ix_cash_sessions_opened_at");
+            entity.Property(e => e.Id).UseIdentityAlwaysColumn().HasColumnName("id");
+            entity.Property(e => e.OpenedAt).HasColumnName("opened_at");
+            entity.Property(e => e.OpenedByUserId).HasColumnName("opened_by_user_id");
+            entity.Property(e => e.OpeningCash).HasPrecision(12, 2).HasColumnName("opening_cash");
+            entity.Property(e => e.OpeningNotes).HasMaxLength(500).HasColumnName("opening_notes");
+            entity.Property(e => e.ClosedAt).HasColumnName("closed_at");
+            entity.Property(e => e.ClosedByUserId).HasColumnName("closed_by_user_id");
+            entity.Property(e => e.CashSales).HasPrecision(12, 2).HasColumnName("cash_sales");
+            entity.Property(e => e.YapeSales).HasPrecision(12, 2).HasColumnName("yape_sales");
+            entity.Property(e => e.TotalSales).HasPrecision(12, 2).HasColumnName("total_sales");
+            entity.Property(e => e.SalesCount).HasColumnName("sales_count");
+            entity.Property(e => e.CashInflows).HasPrecision(12, 2).HasColumnName("cash_inflows");
+            entity.Property(e => e.CashWithdrawals).HasPrecision(12, 2).HasColumnName("cash_withdrawals");
+            entity.Property(e => e.ExpectedCash).HasPrecision(12, 2).HasColumnName("expected_cash");
+            entity.Property(e => e.CountedCash).HasPrecision(12, 2).HasColumnName("counted_cash");
+            entity.Property(e => e.VerifiedYape).HasPrecision(12, 2).HasColumnName("verified_yape");
+            entity.Property(e => e.CashDifference).HasPrecision(12, 2).HasColumnName("cash_difference");
+            entity.Property(e => e.YapeDifference).HasPrecision(12, 2).HasColumnName("yape_difference");
+            entity.Property(e => e.ClosingNotes).HasMaxLength(500).HasColumnName("closing_notes");
+            entity.Property(e => e.DifferenceReason).HasMaxLength(500).HasColumnName("difference_reason");
+            entity.HasOne(e => e.OpenedByUser).WithMany().HasForeignKey(e => e.OpenedByUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ClosedByUser).WithMany().HasForeignKey(e => e.ClosedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CashMovement>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("cash_movements_pkey");
+            entity.ToTable("cash_movements");
+            entity.HasIndex(e => new { e.CashSessionId, e.CreatedAt }, "ix_cash_movements_session_created_at");
+            entity.Property(e => e.Id).UseIdentityAlwaysColumn().HasColumnName("id");
+            entity.Property(e => e.CashSessionId).HasColumnName("cash_session_id");
+            entity.Property(e => e.MovementType).HasMaxLength(10).HasColumnName("movement_type");
+            entity.Property(e => e.Amount).HasPrecision(12, 2).HasColumnName("amount");
+            entity.Property(e => e.Reason).HasMaxLength(250).HasColumnName("reason");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.HasOne(e => e.CashSession).WithMany(s => s.Movements).HasForeignKey(e => e.CashSessionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.CreatedByUser).WithMany().HasForeignKey(e => e.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Table>(entity =>

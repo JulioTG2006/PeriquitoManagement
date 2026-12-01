@@ -9,7 +9,11 @@ public sealed record SaleDto(
     decimal? TotalCost,
     short? TableNumber,
     string WaiterName,
-    IReadOnlyList<SaleDetailDto> Details);
+    IReadOnlyList<SaleDetailDto> Details,
+    string? PaymentMethod = null,
+    decimal? ReceivedAmount = null,
+    decimal? ChangeAmount = null,
+    string? PaymentReference = null);
 
 public sealed record SaleDetailDto(
     long Id,
@@ -26,4 +30,10 @@ public sealed record SaleConfirmationDto(
     long Id,
     long OrderId,
     DateTime SoldAt,
-    decimal TotalAmount);
+    decimal TotalAmount,
+    string PaymentMethod,
+    decimal ReceivedAmount,
+    decimal ChangeAmount,
+    string? PaymentReference);
+
+public sealed record CompleteSaleRequest(string PaymentMethod, decimal? ReceivedAmount, bool? YapeConfirmed, string? PaymentReference);

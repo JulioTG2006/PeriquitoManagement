@@ -60,6 +60,7 @@ export function DashboardPage() {
         <MetricCard label="Pedidos completados" value={String(data.summary.completedOrders)} note="Ventas registradas" icon={ClipboardCheck} tone="blue" />
         <MetricCard label="Ticket promedio" value={formatCurrency(data.summary.averageTicket)} note="Por venta completada" icon={CircleDollarSign} tone="teal" />
       </div>
+      <section className="grid gap-4 sm:grid-cols-2"><MetricCard label="Ventas en efectivo" value={formatCurrency(data.paymentSummary.cash)} note="Método registrado" icon={Banknote} tone="teal"/><MetricCard label="Ventas por Yape" value={formatCurrency(data.paymentSummary.yape)} note="Método registrado" icon={CircleDollarSign} tone="blue"/></section>
       <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
         <section className="surface-card p-5 sm:p-6">
           <div className="mb-5"><h3 className="font-bold text-navy">Ingresos y ganancias por día</h3><p className="mt-1 text-xs text-slate-500">{rangeLabel}</p></div>

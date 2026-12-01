@@ -42,8 +42,8 @@ export const restaurantService = {
     const response = await api.post<OrderResponse>(`/orders/${orderId}/miscellaneous-items`, payload);
     return response.data;
   },
-  async cancelOrder(orderId: number) {
-    const response = await api.post<OrderResponse>(`/orders/${orderId}/cancel`);
+  async cancelOrder(orderId: number, payload: { reason: string; customReason?: string; notes?: string }) {
+    const response = await api.post<OrderResponse>(`/orders/${orderId}/cancel`, payload);
     return response.data;
   },
   async getKitchenTickets(orderId: number) {
@@ -55,8 +55,8 @@ export const restaurantService = {
       reason: reason?.trim() || null,
     })).data;
   },
-  async completeOrder(orderId: number) {
-    const response = await api.post<SaleConfirmationResponse>(`/sales/orders/${orderId}/complete`);
+  async completeOrder(orderId: number, payload: { paymentMethod: "Efectivo" | "Yape"; receivedAmount?: number; yapeConfirmed?: boolean; paymentReference?: string }) {
+    const response = await api.post<SaleConfirmationResponse>(`/sales/orders/${orderId}/complete`, payload);
     return response.data;
   },
   async getDishes() {

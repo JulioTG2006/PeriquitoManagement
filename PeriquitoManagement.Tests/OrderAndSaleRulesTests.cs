@@ -108,16 +108,39 @@ public sealed class OrderAndSaleRulesTests
         order.TableId = null;
         var orders = OrderRepository(order);
         var sales = new Mock<ISaleRepository>();
+        var cash = OpenCashRepository();
         sales.Setup(repository => repository.ExistsForOrderAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
         sales.Setup(repository => repository.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        var handler = new CompleteOrderHandler(orders.Object, new Mock<ITableRepository>().Object, sales.Object, UnitOfWork().Object);
+        var handler = new CompleteOrderHandler(orders.Object, new Mock<ITableRepository>().Object, sales.Object, cash.Object, UnitOfWork().Object);
 
-        await handler.Handle(new CompleteOrderCommand(order.Id), default);
+        await handler.Handle(new CompleteOrderCommand(order.Id, "Efectivo", 40m, null, null), default);
 
         Assert.NotNull(order.Sale);
         Assert.Equal(40m, order.Sale!.TotalAmount);
         Assert.Equal(24m, order.Sale.GrossProfit);
         Assert.Equal(OrderStatuses.Closed, order.Status);
+        Assert.Equal(40m, order.Sale.ReceivedAmount);
+        Assert.Equal(0m, order.Sale.ChangeAmount);
+        Assert.Equal("Efectivo", order.Sale.PaymentMethod);
+    }
+
+    [Theory]
+    [InlineData("Efectivo", "39.99", null)]
+    [InlineData("Yape", null, false)]
+    public async Task CompletionRejectsInsufficientCashOrUnconfirmedYape(string method, string? receivedText, bool? confirmed)
+    {
+        decimal? received = receivedText is null ? null : decimal.Parse(receivedText, System.Globalization.CultureInfo.InvariantCulture);
+        var order = OpenOrder(Line(81, unitPrice: 40m));
+        order.TableId = null;
+        var sales = new Mock<ISaleRepository>();
+        sales.Setup(repo => repo.ExistsForOrderAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var handler = new CompleteOrderHandler(OrderRepository(order).Object, new Mock<ITableRepository>().Object,
+            sales.Object, OpenCashRepository().Object, UnitOfWork().Object);
+
+        await Assert.ThrowsAsync<ValidationException>(() => handler.Handle(
+            new CompleteOrderCommand(order.Id, method, received, confirmed, null), default));
+        Assert.Null(order.Sale);
+        Assert.Equal(OrderStatuses.Open, order.Status);
     }
 
     [Fact]
@@ -129,11 +152,12 @@ public sealed class OrderAndSaleRulesTests
         order.TableId = null;
         var orders = OrderRepository(order);
         var sales = new Mock<ISaleRepository>();
+        var cash = OpenCashRepository();
         sales.Setup(repository => repository.ExistsForOrderAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
         sales.Setup(repository => repository.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        var handler = new CompleteOrderHandler(orders.Object, new Mock<ITableRepository>().Object, sales.Object, UnitOfWork().Object);
+        var handler = new CompleteOrderHandler(orders.Object, new Mock<ITableRepository>().Object, sales.Object, cash.Object, UnitOfWork().Object);
 
-        await handler.Handle(new CompleteOrderCommand(order.Id), default);
+        await handler.Handle(new CompleteOrderCommand(order.Id, "Efectivo", 25m, null, null), default);
 
         Assert.NotNull(order.Sale);
         Assert.Equal(25m, order.Sale!.TotalAmount);
@@ -165,6 +189,15 @@ public sealed class OrderAndSaleRulesTests
         mock.Setup(unit => unit.CommitTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         mock.Setup(unit => unit.RollbackTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         return mock;
+    }
+
+    private static Mock<ICashSessionRepository> OpenCashRepository()
+    {
+        var cash = new Mock<ICashSessionRepository>();
+        cash.Setup(repository => repository.GetOpenAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CashSession { Id = 3, OpeningCash = 0m, OpenedAt = DateTime.UtcNow, OpenedByUserId = 1 });
+        cash.Setup(repository => repository.LockRegisterAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        return cash;
     }
 
     private static Order OpenOrder(params OrderDetail[] details)

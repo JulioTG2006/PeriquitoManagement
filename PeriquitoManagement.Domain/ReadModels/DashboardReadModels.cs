@@ -44,4 +44,8 @@ public sealed class DashboardSaleReadModel
     public decimal Revenue { get; set; }
     public decimal? Cost { get; set; }
     public decimal? GrossProfit { get; set; }
+    public string? PaymentMethod { get; set; }
+    public decimal? ReceivedAmount { get; set; }
+    public decimal? ChangeAmount { get; set; }
+    public string? PaymentReference { get; set; }
 }

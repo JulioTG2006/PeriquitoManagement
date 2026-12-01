@@ -14,6 +14,7 @@ import { SalesPage } from "../pages/admin/SalesPage";
 import { InventoryPage } from "../pages/admin/InventoryPage";
 import { ReportsPage } from "../pages/admin/ReportsPage";
 import { UsersPage } from "../pages/admin/UsersPage";
+import { CashPage } from "../pages/admin/CashPage";
 import { WaiterTablesPage } from "../pages/waiter/WaiterTablesPage";
 import { ActiveOrdersPage } from "../pages/waiter/ActiveOrdersPage";
 import { MenuPage } from "../pages/waiter/MenuPage";
@@ -52,6 +53,7 @@ export function AppRoutes() {
           <Route path="mesas" element={<TablesPage />} />
           <Route path="pedidos" element={<OrdersPage />} />
           <Route path="ventas" element={<SalesPage />} />
+          <Route path="caja" element={<CashPage />} />
           <Route path="inventario" element={<InventoryPage />} />
           <Route path="reportes" element={<ReportsPage />} />
           <Route path="usuarios" element={<UsersPage />} />

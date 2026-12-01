@@ -17,18 +17,19 @@ interface SalesData { sales: SaleDto[]; dashboard: DashboardResponse }
 
 export function SalesPage() {
   const [range, setRange] = useState<DateRangeValue>(() => rangeForPreset("week"));
+  const [paymentMethod, setPaymentMethod] = useState<"" | "Efectivo" | "Yape">("");
   const load = useCallback(async (): Promise<SalesData> => {
     const salesParams = range.fromDate && range.toDate ? { fromUtc: peruLocalDateTimeToUtc(range.fromDate), toUtc: peruLocalDateTimeToUtc(range.toDate, true) } : {};
-    const [sales, dashboard] = await Promise.all([adminService.sales(salesParams), adminService.dashboard(range)]);
+    const [sales, dashboard] = await Promise.all([adminService.sales({ ...salesParams, ...(paymentMethod ? { paymentMethod } : {}) }), adminService.dashboard(range)]);
     return { sales, dashboard };
-  }, [range]);
+  }, [range, paymentMethod]);
   const { data, loading, error, reload } = useApiResource<SalesData>(load);
   const [selected, setSelected] = useState<SaleDto | null>(null);
   const [ticket, setTicket] = useState<SaleTicketData | null>(null);
   const rows = useMemo(() => data?.sales ?? [], [data]);
 
   return <div className="space-y-6">
-    <PageTitle title="Ventas" description="Historial y resumen financiero consultados desde la API." />
+    <PageTitle title="Ventas" description="Historial y resumen financiero consultados desde la API." actions={<select aria-label="Filtrar por medio de pago" className="field-input sm:w-52" onChange={(event) => setPaymentMethod(event.target.value as typeof paymentMethod)} value={paymentMethod}><option value="">Todos los medios</option><option value="Efectivo">Efectivo</option><option value="Yape">Yape</option></select>} />
     <DateRangeControls onApply={setRange} />
     {loading && <LoadingState label="Consultando ventas" />}{error && <ErrorState message={error} onRetry={() => void reload()} />}
     {!loading && !error && data && <>
@@ -40,13 +41,14 @@ export function SalesPage() {
         { key: "table", title: "Mesa", render: (sale) => sale.tableNumber == null ? "—" : `Mesa ${sale.tableNumber}` },
         { key: "waiter", title: "Mesero", render: (sale) => sale.waiterName },
         { key: "revenue", title: "Ingresos", render: (sale) => <span className="font-semibold text-navy">{formatCurrency(sale.totalAmount)}</span> },
+        { key: "payment", title: "Medio de pago", render: (sale) => sale.paymentMethod ?? "Sin registro histórico" },
         { key: "cost", title: "Costo", render: (sale) => maybeCurrency(sale.totalCost) },
         { key: "profit", title: "Ganancia bruta", render: (sale) => <span className="font-semibold text-teal">{maybeCurrency(sale.grossProfit)}</span> },
         { key: "detail", title: "Detalle", className: "text-right", render: (sale) => <button aria-label={`Ver venta ${sale.id}`} className="button-quiet text-teal" onClick={() => setSelected(sale)} type="button"><Eye size={16} />Ver</button> },
         { key: "ticket", title: "Ticket", className: "text-right", render: (sale) => <button aria-label={`Ver ticket de venta ${sale.id}`} className="button-quiet text-teal" onClick={() => setTicket(toTicket(sale))} type="button"><ReceiptText size={16} />Ticket</button> },
       ]} />
     </>}
-    {selected && <Modal title={`Venta #${selected.id}`} description={`Pedido #${selected.orderId}`} onClose={() => setSelected(null)} size="lg"><dl className="mb-6 space-y-4 text-sm"><Row label="Fecha y hora (Perú)" value={formatPeruDateTime(selected.soldAt)} /><Row label="Mesa" value={selected.tableNumber == null ? "Sin mesa asignada" : `Mesa ${selected.tableNumber}`} /><Row label="Mesero" value={selected.waiterName} /><Row label="Ingresos" value={formatCurrency(selected.totalAmount)} /><Row label="Costo histórico" value={maybeCurrency(selected.totalCost)} /><Row label="Ganancia bruta" value={maybeCurrency(selected.grossProfit)} /></dl><h4 className="mb-3 font-bold text-navy">Platos vendidos</h4><div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Plato</th><th className="px-4 py-3">Cantidad</th><th className="px-4 py-3">Precio unitario</th><th className="px-4 py-3">Costo unitario</th><th className="px-4 py-3">Subtotal</th></tr></thead><tbody>{selected.details.map((detail) => <tr className="border-t border-slate-100" key={detail.id}><td className="px-4 py-3 font-medium text-navy">{detail.dishName}{detail.observations && <span className="mt-1 block text-xs font-normal text-slate-500">Observaciones: {detail.observations}</span>}</td><td className="px-4 py-3">{detail.quantity}</td><td className="px-4 py-3">{formatCurrency(detail.unitPrice)}</td><td className="px-4 py-3">{detail.unitCost == null ? "No disponible" : formatCurrency(detail.unitCost)}</td><td className="px-4 py-3 font-semibold">{formatCurrency(detail.subtotal)}</td></tr>)}</tbody></table></div></Modal>}
+    {selected && <Modal title={`Venta #${selected.id}`} description={`Pedido #${selected.orderId}`} onClose={() => setSelected(null)} size="lg"><dl className="mb-6 space-y-4 text-sm"><Row label="Fecha y hora (Perú)" value={formatPeruDateTime(selected.soldAt)} /><Row label="Mesa" value={selected.tableNumber == null ? "Sin mesa asignada" : `Mesa ${selected.tableNumber}`} /><Row label="Mesero" value={selected.waiterName} /><Row label="Ingresos" value={formatCurrency(selected.totalAmount)} /><Row label="Medio de pago" value={selected.paymentMethod ?? "Sin registro histórico"} />{selected.paymentMethod === "Efectivo" && <><Row label="Efectivo recibido" value={selected.receivedAmount == null ? "—" : formatCurrency(selected.receivedAmount)} /><Row label="Vuelto" value={selected.changeAmount == null ? "—" : formatCurrency(selected.changeAmount)} /></>}{selected.paymentReference && <Row label="Referencia" value={selected.paymentReference} />}<Row label="Costo histórico" value={maybeCurrency(selected.totalCost)} /><Row label="Ganancia bruta" value={maybeCurrency(selected.grossProfit)} /></dl><h4 className="mb-3 font-bold text-navy">Platos vendidos</h4><div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Plato</th><th className="px-4 py-3">Cantidad</th><th className="px-4 py-3">Precio unitario</th><th className="px-4 py-3">Costo unitario</th><th className="px-4 py-3">Subtotal</th></tr></thead><tbody>{selected.details.map((detail) => <tr className="border-t border-slate-100" key={detail.id}><td className="px-4 py-3 font-medium text-navy">{detail.dishName}{detail.observations && <span className="mt-1 block text-xs font-normal text-slate-500">Observaciones: {detail.observations}</span>}</td><td className="px-4 py-3">{detail.quantity}</td><td className="px-4 py-3">{formatCurrency(detail.unitPrice)}</td><td className="px-4 py-3">{detail.unitCost == null ? "No disponible" : formatCurrency(detail.unitCost)}</td><td className="px-4 py-3 font-semibold">{formatCurrency(detail.subtotal)}</td></tr>)}</tbody></table></div></Modal>}
     {ticket && <SaleTicket onClose={() => setTicket(null)} ticket={ticket} />}
   </div>;
 }
@@ -63,6 +65,10 @@ function toTicket(sale: SaleDto): SaleTicketData {
     waiterName: sale.waiterName,
     soldAt: sale.soldAt,
     totalAmount: sale.totalAmount,
+    paymentMethod: sale.paymentMethod,
+    receivedAmount: sale.receivedAmount,
+    changeAmount: sale.changeAmount,
+    paymentReference: sale.paymentReference,
     details: sale.details.map(({ dishName, quantity, unitPrice, subtotal, observations }) => ({ dishName, quantity, unitPrice, subtotal, observations })),
   };
 }

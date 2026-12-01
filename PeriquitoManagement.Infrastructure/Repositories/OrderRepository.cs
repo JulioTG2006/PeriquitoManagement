@@ -57,6 +57,7 @@ public sealed class OrderRepository(PeriquitoDbContext context)
         return Context.Orders
             .Include(order => order.Table)
             .Include(order => order.Waiter)
+            .Include(order => order.CancelledByUser)
             .Include(order => order.OrderDetails)
                 .ThenInclude(detail => detail.Dish)
             .Include(order => order.Sale)

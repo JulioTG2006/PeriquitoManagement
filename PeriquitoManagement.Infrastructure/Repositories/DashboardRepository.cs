@@ -140,7 +140,11 @@ public sealed class DashboardRepository(PeriquitoDbContext context) : IDashboard
                 Cost = sale.Order.OrderDetails.All(detail => detail.UnitCost.HasValue)
                     ? sale.Order.OrderDetails.Sum(detail => detail.UnitCost!.Value * detail.Quantity)
                     : (decimal?)null,
-                GrossProfit = sale.GrossProfit
+                GrossProfit = sale.GrossProfit,
+                PaymentMethod = sale.PaymentMethod,
+                ReceivedAmount = sale.ReceivedAmount,
+                ChangeAmount = sale.ChangeAmount,
+                PaymentReference = sale.PaymentReference
             })
             .ToListAsync(cancellationToken);
     }

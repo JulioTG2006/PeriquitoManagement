@@ -286,15 +286,103 @@ Content-Type: application/json
 
 POST {{PeriquitoManagement.Api_HostAddress}}/api/orders/{{OrderId}}/cancel
 Authorization: Bearer {{MeseroToken}}
+Content-Type: application/json
+
+{
+  "reason": "ClienteCancelo",
+  "customReason": null,
+  "notes": "Cancelación solicitada por el cliente"
+}
 
 ###
 
 POST {{PeriquitoManagement.Api_HostAddress}}/api/sales/orders/{{OrderId}}/complete
 Authorization: Bearer {{MeseroToken}}
+Content-Type: application/json
+
+{
+  "paymentMethod": "Efectivo",
+  "receivedAmount": 50.00,
+  "yapeConfirmed": null,
+  "paymentReference": null
+}
+
+### Cobrar por Yape con confirmación manual
+
+POST {{PeriquitoManagement.Api_HostAddress}}/api/sales/orders/{{OrderId}}/complete
+Authorization: Bearer {{MeseroToken}}
+Content-Type: application/json
+
+{
+  "paymentMethod": "Yape",
+  "receivedAmount": null,
+  "yapeConfirmed": true,
+  "paymentReference": "OP-123"
+}
+
+### Caja (solo Administrador)
+
+GET {{PeriquitoManagement.Api_HostAddress}}/api/cash/current
+Authorization: Bearer {{AccessToken}}
+Accept: application/json
 
 ###
 
-GET {{PeriquitoManagement.Api_HostAddress}}/api/sales?fromUtc={{FromUtc}}&toUtc={{ToUtc}}
+POST {{PeriquitoManagement.Api_HostAddress}}/api/cash/open
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{
+  "openingCash": 100.00,
+  "notes": "Apertura de jornada"
+}
+
+###
+
+POST {{PeriquitoManagement.Api_HostAddress}}/api/cash/inflows
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{
+  "amount": 20.00,
+  "reason": "Cambio inicial adicional"
+}
+
+###
+
+POST {{PeriquitoManagement.Api_HostAddress}}/api/cash/withdrawals
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{
+  "amount": 10.00,
+  "reason": "Retiro autorizado"
+}
+
+###
+
+POST {{PeriquitoManagement.Api_HostAddress}}/api/cash/close
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{
+  "countedCash": 110.00,
+  "verifiedYape": 0.00,
+  "notes": "Cierre de jornada",
+  "differenceReason": null
+}
+
+###
+
+GET {{PeriquitoManagement.Api_HostAddress}}/api/cash/history
+Authorization: Bearer {{AccessToken}}
+Accept: application/json
+
+###
+
+###
+
+GET {{PeriquitoManagement.Api_HostAddress}}/api/sales?fromUtc={{FromUtc}}&toUtc={{ToUtc}}&paymentMethod=Efectivo
 Authorization: Bearer {{AccessToken}}
 Accept: application/json
 

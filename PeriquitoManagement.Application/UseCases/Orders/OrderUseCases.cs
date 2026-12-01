@@ -20,7 +20,7 @@ public sealed record AddOrderItemCommand(long OrderId, long DishId, int Quantity
 public sealed record AddMiscellaneousItemCommand(long OrderId, string Description, decimal UnitPrice, int Quantity, string? Observations) : IRequest<OrderDto>;
 public sealed record SetOrderItemQuantityCommand(long OrderId, long OrderDetailId, int Quantity, string? Observations) : IRequest<OrderDto>;
 public sealed record RemoveOrderItemCommand(long OrderId, long OrderDetailId) : IRequest<OrderDto>;
-public sealed record CancelOrderCommand(long OrderId, long UserId, string? Reason = null) : IRequest<OrderDto>;
+public sealed record CancelOrderCommand(long OrderId, long UserId, string Reason, string? CustomReason = null, string? Notes = null) : IRequest<OrderDto>;
 
 public sealed class GetActiveOrdersHandler(IOrderRepository orders)
     : IRequestHandler<GetActiveOrdersQuery, IReadOnlyList<OrderDto>>
@@ -100,6 +100,7 @@ public sealed class GetAdminActiveOrderByTableHandler(IOrderRepository orders)
 public sealed class CreateOrderHandler(
     IOrderRepository orders,
     ITableRepository tables,
+    ICashSessionRepository cash,
     IUnitOfWork unitOfWork)
     : IRequestHandler<CreateOrderCommand, OrderDto>
 {
@@ -108,6 +109,7 @@ public sealed class CreateOrderHandler(
         await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
+            await cash.LockRegisterAsync(cancellationToken);
             var table = await tables.GetByIdForUpdateAsync(request.TableId, cancellationToken)
                 ?? throw new NotFoundException($"Table {request.TableId} was not found.");
             if (table.Status != TableStatuses.Available
@@ -296,6 +298,9 @@ public sealed class CancelOrderHandler(
 {
     public async Task<OrderDto> Handle(CancelOrderCommand request, CancellationToken cancellationToken)
     {
+        var reasonLabel = CancellationValidation.Validate(request.Reason, request.CustomReason, request.Notes);
+        var customReason = request.Reason == "Otro" ? request.CustomReason!.Trim() : null;
+        var cancellationNotes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
         await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
@@ -304,11 +309,9 @@ public sealed class CancelOrderHandler(
             var activeLines = KitchenTicketDiff.GetLatestActiveLines(history);
             if (activeLines.Count > 0)
             {
-                var reason = string.IsNullOrWhiteSpace(request.Reason)
-                    ? "Cancelación total del pedido"
-                    : request.Reason.Trim();
-                if (reason.Length > 250)
-                    throw new ValidationException(new Dictionary<string, string[]> { ["reason"] = ["El motivo admite hasta 250 caracteres."] });
+                var ticketReason = string.Join(" · ", new[] { reasonLabel, customReason, cancellationNotes }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                if (ticketReason.Length > 250)
+                    throw new ValidationException(new Dictionary<string, string[]> { ["notes"] = ["El motivo y las observaciones superan el límite de 250 caracteres de la comanda de anulación."] });
                 var cancellationTicket = new KitchenTicket
                 {
                     OrderId = order.Id,
@@ -317,7 +320,7 @@ public sealed class CancelOrderHandler(
                     CreatedAt = DateTime.UtcNow,
                     CreatedByUserId = request.UserId,
                     IdempotencyKey = Guid.NewGuid(),
-                    Reason = reason,
+                    Reason = ticketReason,
                     Lines = activeLines.Select(item => new KitchenTicketLine
                     {
                         SourceOrderDetailId = item.line.SourceOrderDetailId,
@@ -339,6 +342,11 @@ public sealed class CancelOrderHandler(
             }
             order.Status = OrderStatuses.Cancelled;
             order.ClosedAt = DateTime.UtcNow;
+            order.CancelledAt = order.ClosedAt;
+            order.CancelledByUserId = request.UserId;
+            order.CancellationReason = request.Reason;
+            order.CancellationDetails = customReason;
+            order.CancellationNotes = cancellationNotes;
             orders.Update(order);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await unitOfWork.CommitTransactionAsync(cancellationToken);
@@ -368,7 +376,8 @@ internal static class OrderMapping
         order.OrderDetails.Any(detail => detail.UnitCost is null) ? null : order.OrderDetails.Sum(detail => detail.UnitCost!.Value * detail.Quantity),
         order.OrderDetails.Select(detail => new AdminOrderDetailDto(
             detail.Id, detail.DishId, detail.CustomDescription ?? detail.Dish?.Name ?? "Misceláneo", detail.Quantity,
-            detail.UnitPrice, detail.UnitCost, detail.UnitPrice * detail.Quantity, detail.Observations, detail.DishId is null)).ToArray());
+            detail.UnitPrice, detail.UnitCost, detail.UnitPrice * detail.Quantity, detail.Observations, detail.DishId is null)).ToArray(),
+        order.CancellationReason, order.CancellationDetails, order.CancellationNotes, order.CancelledAt, order.CancelledByUser?.FullName);
 }
 
 internal static class OrderTotals
@@ -411,6 +420,29 @@ internal static class OrderValidation
         if (quantity <= 0)
             throw InvalidQuantity();
         NormalizeObservations(observations);
+    }
+}
+
+internal static class CancellationValidation
+{
+    private static readonly IReadOnlyDictionary<string, string> Reasons = new Dictionary<string, string>
+    {
+        ["ClienteCancelo"] = "El cliente canceló el pedido",
+        ["ErrorRegistro"] = "Error al registrar el pedido",
+        ["FaltaInsumos"] = "Falta de insumos",
+        ["DemoraAtencion"] = "Demora en la atención",
+        ["Otro"] = "Otro motivo"
+    };
+
+    public static string Validate(string? reason, string? customReason, string? notes)
+    {
+        if (reason is null || !Reasons.TryGetValue(reason, out var label))
+            throw new ValidationException(new Dictionary<string, string[]> { ["reason"] = ["Selecciona un motivo de cancelación válido."] });
+        if (reason == "Otro" && string.IsNullOrWhiteSpace(customReason))
+            throw new ValidationException(new Dictionary<string, string[]> { ["customReason"] = ["Describe el motivo seleccionado como Otro."] });
+        if (customReason?.Trim().Length > 500 || notes?.Trim().Length > 500)
+            throw new ValidationException(new Dictionary<string, string[]> { ["notes"] = ["Las descripciones admiten hasta 500 caracteres."] });
+        return label;
     }
 }
 

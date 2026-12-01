@@ -21,6 +21,18 @@ public partial class Order
 
     public string? Notes { get; set; }
 
+    public string? CancellationReason { get; set; }
+
+    public string? CancellationDetails { get; set; }
+
+    public string? CancellationNotes { get; set; }
+
+    public DateTime? CancelledAt { get; set; }
+
+    public long? CancelledByUserId { get; set; }
+
+    public virtual User? CancelledByUser { get; set; }
+
     public virtual ICollection<OrderDetail> OrderDetails { get; set; } = new List<OrderDetail>();
 
     public virtual Sale? Sale { get; set; }

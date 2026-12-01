@@ -8,7 +8,7 @@ namespace PeriquitoManagement.Application.UseCases.Dashboard;
 public sealed record GetDashboardQuery(DateOnly? FromDate, DateOnly? ToDate)
     : IRequest<DashboardDto>;
 
-public sealed class GetDashboardHandler(IDashboardRepository dashboard)
+public sealed class GetDashboardHandler(IDashboardRepository dashboard, ISaleRepository sales)
     : IRequestHandler<GetDashboardQuery, DashboardDto>
 {
     public async Task<DashboardDto> Handle(
@@ -33,6 +33,7 @@ public sealed class GetDashboardHandler(IDashboardRepository dashboard)
         var products = await dashboard.GetProductSalesAsync(
             range.FromUtc, range.ToExclusiveUtc, cancellationToken);
         var current = await dashboard.GetCurrentMetricsAsync(cancellationToken);
+        var saleRows = await sales.GetBetweenAsync(range.FromUtc, range.ToExclusiveUtc, cancellationToken);
 
         var productDtos = products.Select(product => new DashboardProductSalesDto(
             product.DishId,
@@ -41,6 +42,9 @@ public sealed class GetDashboardHandler(IDashboardRepository dashboard)
             product.Revenue,
             product.Cost,
             product.Revenue - product.Cost)).ToArray();
+
+        saleRows = saleRows.Where(sale => !range.FromUtc.HasValue || sale.SoldAt >= range.FromUtc.Value)
+            .Where(sale => !range.ToExclusiveUtc.HasValue || sale.SoldAt < range.ToExclusiveUtc.Value).ToList();
 
         return new DashboardDto(
             request.FromDate,
@@ -54,7 +58,10 @@ public sealed class GetDashboardHandler(IDashboardRepository dashboard)
                 current.AvailableTables,
                 current.OccupiedTables,
                 current.ActiveOrders,
-                current.LowStockIngredients));
+                current.LowStockIngredients),
+            new DashboardPaymentSummaryDto(
+                saleRows.Where(sale => sale.PaymentMethod == "Efectivo").Sum(sale => sale.TotalAmount),
+                saleRows.Where(sale => sale.PaymentMethod == "Yape").Sum(sale => sale.TotalAmount)));
     }
 }
 

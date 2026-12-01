@@ -8,7 +8,11 @@ public sealed record ReportSaleDto(
     string WaiterUsername,
     decimal Revenue,
     decimal? Cost,
-    decimal? GrossProfit);
+    decimal? GrossProfit,
+    string? PaymentMethod,
+    decimal? ReceivedAmount,
+    decimal? ChangeAmount,
+    string? PaymentReference);
 
 public sealed record ReportProductDto(
     string DishName,

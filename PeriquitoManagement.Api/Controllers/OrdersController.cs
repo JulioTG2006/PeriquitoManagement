@@ -107,11 +107,11 @@ public sealed class OrdersController(ISender sender) : ControllerBase
     }
 
     [HttpPost("{orderId:long}/cancel")]
-    public async Task<ActionResult<OrderDto>> Cancel(long orderId, [FromQuery] string? reason, CancellationToken cancellationToken)
+    public async Task<ActionResult<OrderDto>> Cancel(long orderId, [FromBody] CancelOrderRequest request, CancellationToken cancellationToken)
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return Unauthorized();
-        return Ok(await sender.Send(new CancelOrderCommand(orderId, userId, reason), cancellationToken));
+        return Ok(await sender.Send(new CancelOrderCommand(orderId, userId, request.Reason, request.CustomReason, request.Notes), cancellationToken));
     }
 
     [HttpGet("{orderId:long}/kitchen-tickets")]

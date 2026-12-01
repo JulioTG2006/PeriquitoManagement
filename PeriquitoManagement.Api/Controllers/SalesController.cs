@@ -18,9 +18,10 @@ public sealed class SalesController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<SaleConfirmationDto>> CompleteOrder(
         long orderId,
+        [FromBody] CompleteSaleRequest request,
         CancellationToken cancellationToken)
     {
-        return Ok(await sender.Send(new CompleteOrderCommand(orderId), cancellationToken));
+        return Ok(await sender.Send(new CompleteOrderCommand(orderId, request.PaymentMethod, request.ReceivedAmount, request.YapeConfirmed, request.PaymentReference), cancellationToken));
     }
 
     [HttpGet]
@@ -29,9 +30,10 @@ public sealed class SalesController(ISender sender) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<SaleDto>>> GetAll(
         [FromQuery] DateTimeOffset? fromUtc,
         [FromQuery] DateTimeOffset? toUtc,
+        [FromQuery] string? paymentMethod,
         CancellationToken cancellationToken)
     {
-        return Ok(await sender.Send(new GetSalesQuery(fromUtc, toUtc), cancellationToken));
+        return Ok(await sender.Send(new GetSalesQuery(fromUtc, toUtc, paymentMethod), cancellationToken));
     }
 
     [HttpGet("{id:long}")]

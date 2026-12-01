@@ -28,6 +28,8 @@ public sealed record DashboardCurrentStatusDto(
     long ActiveOrders,
     long LowStockIngredients);
 
+public sealed record DashboardPaymentSummaryDto(decimal Cash, decimal Yape);
+
 public sealed record DashboardDto(
     DateOnly? FromDate,
     DateOnly? ToDate,
@@ -35,4 +37,5 @@ public sealed record DashboardDto(
     IReadOnlyList<DashboardDailySalesDto> DailySales,
     IReadOnlyList<DashboardProductSalesDto> TopFiveDishes,
     IReadOnlyList<DashboardProductSalesDto> ProductSales,
-    DashboardCurrentStatusDto CurrentStatus);
+    DashboardCurrentStatusDto CurrentStatus,
+    DashboardPaymentSummaryDto PaymentSummary);

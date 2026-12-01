@@ -129,15 +129,51 @@ public sealed class KitchenTicketUseCasesTests
         var (orders, tickets) = Repositories(order, history);
         var handler = new CancelOrderHandler(orders.Object, new Mock<ITableRepository>().Object, tickets.Object, UnitOfWork().Object);
 
-        await handler.Handle(new CancelOrderCommand(order.Id, 9), default);
+        await handler.Handle(new CancelOrderCommand(order.Id, 9, "ClienteCancelo"), default);
 
         Assert.Equal(OrderStatuses.Cancelled, order.Status);
+        Assert.Equal("ClienteCancelo", order.CancellationReason);
+        Assert.Equal(9, order.CancelledByUserId);
+        Assert.NotNull(order.CancelledAt);
+        Assert.Null(order.CancellationDetails);
         Assert.Equal(2, history.Count);
         var cancellation = history[1];
         Assert.Equal("Anulacion", cancellation.Type);
-        Assert.Equal("Cancelación total del pedido", cancellation.Reason);
+        Assert.Equal("El cliente canceló el pedido", cancellation.Reason);
         Assert.Equal(2, Assert.Single(cancellation.Lines).PreviousQuantity);
         Assert.Equal(1, Assert.Single(cancellation.Lines).ReferenceTicketId);
+    }
+
+    [Fact]
+    public async Task OtherCancellationStoresTheCustomReasonWithoutDeletingOrderDetails()
+    {
+        var detail = Line(103, 2, "Sin cebolla");
+        var order = OpenOrder(detail);
+        var (orders, tickets) = Repositories(order);
+        var handler = new CancelOrderHandler(orders.Object, new Mock<ITableRepository>().Object, tickets.Object, UnitOfWork().Object);
+
+        await handler.Handle(new CancelOrderCommand(order.Id, 11, "Otro", "El cliente cambió de opinión", "Llamó al mesero"), default);
+
+        Assert.Equal("Otro", order.CancellationReason);
+        Assert.Equal("El cliente cambió de opinión", order.CancellationDetails);
+        Assert.Equal("Llamó al mesero", order.CancellationNotes);
+        Assert.Equal(11, order.CancelledByUserId);
+        Assert.Same(detail, Assert.Single(order.OrderDetails));
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("Otro", " ")]
+    public async Task CancellationRejectsMissingOrInvalidReason(string reason, string? customReason)
+    {
+        var order = OpenOrder(Line(102, 1));
+        var (orders, tickets) = Repositories(order);
+        var unit = UnitOfWork();
+        var handler = new CancelOrderHandler(orders.Object, new Mock<ITableRepository>().Object, tickets.Object, unit.Object);
+
+        await Assert.ThrowsAsync<ValidationException>(() => handler.Handle(
+            new CancelOrderCommand(order.Id, 9, reason, customReason), default));
+        unit.Verify(item => item.BeginTransactionAsync(It.IsAny<CancellationToken>(), It.IsAny<IsolationLevel>()), Times.Never);
     }
 
     private static (Mock<IOrderRepository> Orders, Mock<IKitchenTicketRepository> Tickets) Repositories(

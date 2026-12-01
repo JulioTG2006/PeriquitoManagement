@@ -7,8 +7,8 @@ using PeriquitoManagement.Domain.Interfaces;
 
 namespace PeriquitoManagement.Application.UseCases.Sales;
 
-public sealed record CompleteOrderCommand(long OrderId) : IRequest<SaleConfirmationDto>;
-public sealed record GetSalesQuery(DateTimeOffset? FromUtc, DateTimeOffset? ToUtc)
+public sealed record CompleteOrderCommand(long OrderId, string PaymentMethod, decimal? ReceivedAmount, bool? YapeConfirmed, string? PaymentReference) : IRequest<SaleConfirmationDto>;
+public sealed record GetSalesQuery(DateTimeOffset? FromUtc, DateTimeOffset? ToUtc, string? PaymentMethod = null)
     : IRequest<IReadOnlyList<SaleDto>>;
 public sealed record GetSaleByIdQuery(long Id) : IRequest<SaleDto>;
 
@@ -16,6 +16,7 @@ public sealed class CompleteOrderHandler(
     IOrderRepository orders,
     ITableRepository tables,
     ISaleRepository sales,
+    ICashSessionRepository cash,
     IUnitOfWork unitOfWork)
     : IRequestHandler<CompleteOrderCommand, SaleConfirmationDto>
 {
@@ -26,6 +27,9 @@ public sealed class CompleteOrderHandler(
         await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
+            await cash.LockRegisterAsync(cancellationToken);
+            var cashSession = await cash.GetOpenAsync(forUpdate: true, cancellationToken)
+                ?? throw new ConflictException("No hay una caja abierta. Solicita al administrador que abra la caja antes de cobrar.");
             var order = await orders.GetByIdForUpdateAsync(request.OrderId, cancellationToken)
                 ?? throw new NotFoundException($"Order {request.OrderId} was not found.");
             if (!OrderStatuses.Active.Contains(order.Status))
@@ -44,6 +48,8 @@ public sealed class CompleteOrderHandler(
             if (total > 9_999_999_999.99m || cost > 9_999_999_999.99m || profit > 9_999_999_999.99m)
                 throw new ConflictException("The sale amount exceeds the database numeric limit.");
 
+            var payment = PaymentValidation.Validate(request, total);
+
             Table? table = null;
             if (order.TableId.HasValue)
             {
@@ -57,7 +63,14 @@ public sealed class CompleteOrderHandler(
                 Order = order,
                 SoldAt = DateTime.UtcNow,
                 TotalAmount = total,
-                GrossProfit = profit
+                GrossProfit = profit,
+                PaymentMethod = request.PaymentMethod,
+                ReceivedAmount = payment.Received,
+                ChangeAmount = payment.Change,
+                PaymentReference = payment.Reference,
+                YapeConfirmed = request.PaymentMethod == "Yape" ? true : null,
+                CashSessionId = cashSession.Id,
+                CashSession = cashSession
             };
             order.Status = OrderStatuses.Closed;
             order.ClosedAt = DateTime.UtcNow;
@@ -70,7 +83,8 @@ public sealed class CompleteOrderHandler(
             orders.Update(order);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await unitOfWork.CommitTransactionAsync(cancellationToken);
-            return new SaleConfirmationDto(sale.Id, sale.OrderId, sale.SoldAt, sale.TotalAmount);
+            return new SaleConfirmationDto(sale.Id, sale.OrderId, sale.SoldAt, sale.TotalAmount,
+                sale.PaymentMethod!, sale.ReceivedAmount!.Value, sale.ChangeAmount!.Value, sale.PaymentReference);
         }
         catch
         {
@@ -96,6 +110,12 @@ public sealed class GetSalesHandler(ISaleRepository sales)
             request.FromUtc?.UtcDateTime,
             request.ToUtc?.UtcDateTime,
             cancellationToken);
+        if (!string.IsNullOrWhiteSpace(request.PaymentMethod))
+        {
+            if (request.PaymentMethod is not ("Efectivo" or "Yape"))
+                throw new ValidationException(new Dictionary<string, string[]> { ["paymentMethod"] = ["El método debe ser Efectivo o Yape."] });
+            records = records.Where(sale => sale.PaymentMethod == request.PaymentMethod).ToArray();
+        }
         return records.Select(SaleMapping.ToDto).ToArray();
     }
 }
@@ -133,5 +153,34 @@ internal static class SaleMapping
             detail.UnitCost,
             detail.Subtotal ?? detail.UnitPrice * detail.Quantity,
             detail.Observations,
-            detail.DishId is null)).ToArray());
+            detail.DishId is null)).ToArray(), sale.PaymentMethod, sale.ReceivedAmount, sale.ChangeAmount, sale.PaymentReference);
+}
+
+internal static class PaymentValidation
+{
+    public static (decimal Received, decimal Change, string? Reference) Validate(CompleteOrderCommand request, decimal total)
+    {
+        var reference = request.PaymentReference?.Trim();
+        if (reference?.Length > 100)
+            throw new ValidationException(new Dictionary<string, string[]> { ["paymentReference"] = ["La referencia admite hasta 100 caracteres."] });
+        if (string.IsNullOrEmpty(reference)) reference = null;
+        if (request.PaymentMethod == "Efectivo")
+        {
+            var received = request.ReceivedAmount;
+            if (received is null || received <= 0 || decimal.Round(received.Value, 2) != received.Value || received < total)
+                throw new ValidationException(new Dictionary<string, string[]> { ["receivedAmount"] = ["El efectivo recibido debe cubrir el total y tener hasta dos decimales."] });
+            if (request.YapeConfirmed is not null || reference is not null)
+                throw new ValidationException(new Dictionary<string, string[]> { ["paymentMethod"] = ["Los datos de Yape no aplican a un pago en efectivo."] });
+            return (received.Value, received.Value - total, null);
+        }
+        if (request.PaymentMethod == "Yape")
+        {
+            if (request.YapeConfirmed != true)
+                throw new ValidationException(new Dictionary<string, string[]> { ["yapeConfirmed"] = ["Confirma manualmente que recibiste el pago por Yape."] });
+            if (request.ReceivedAmount is not null && request.ReceivedAmount != total)
+                throw new ValidationException(new Dictionary<string, string[]> { ["receivedAmount"] = ["El importe de Yape debe ser exactamente el total del pedido."] });
+            return (total, 0m, reference);
+        }
+        throw new ValidationException(new Dictionary<string, string[]> { ["paymentMethod"] = ["El método de pago debe ser Efectivo o Yape."] });
+    }
 }

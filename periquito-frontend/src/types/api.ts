@@ -38,6 +38,7 @@ export interface DashboardResponse {
   topFiveDishes: DashboardProductSales[];
   productSales: DashboardProductSales[];
   currentStatus: DashboardCurrentStatus;
+  paymentSummary: { cash: number; yape: number };
 }
 
 export interface TableResponse {
@@ -117,6 +118,10 @@ export interface SaleConfirmationResponse {
   orderId: number;
   soldAt: string;
   totalAmount: number;
+  paymentMethod: "Efectivo" | "Yape";
+  receivedAmount: number;
+  changeAmount: number;
+  paymentReference: string | null;
 }
 
 export interface ProblemDetails {

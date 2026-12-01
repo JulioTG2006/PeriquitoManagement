@@ -15,5 +15,19 @@ public partial class Sale
 
     public decimal? GrossProfit { get; set; }
 
+    public string? PaymentMethod { get; set; }
+
+    public decimal? ReceivedAmount { get; set; }
+
+    public decimal? ChangeAmount { get; set; }
+
+    public string? PaymentReference { get; set; }
+
+    public bool? YapeConfirmed { get; set; }
+
+    public long? CashSessionId { get; set; }
+
+    public virtual CashSession? CashSession { get; set; }
+
     public virtual Order Order { get; set; } = null!;
 }

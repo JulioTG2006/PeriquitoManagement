@@ -8,6 +8,7 @@ import type {
   InventoryMovementResultDto,
   InventoryMovementQuery,
   SaleDto,
+  CashSessionDto,
   SaleReportQuery,
   TableDto,
   UserDto,
@@ -56,9 +57,14 @@ export const adminService = {
     return (await api.put<AdminOrderDto>(`/orders/${orderId}/items/${detailId}`, { quantity, observations })).data;
   },
   async removeOrderItem(orderId: number, detailId: number) { return (await api.delete<AdminOrderDto>(`/orders/${orderId}/items/${detailId}`)).data; },
-  async cancelOrder(orderId: number) { return (await api.post<AdminOrderDto>(`/orders/${orderId}/cancel`)).data; },
-  async completeOrder(orderId: number) { return (await api.post(`/sales/orders/${orderId}/complete`)).data; },
+  async cancelOrder(orderId: number, payload: { reason: string; customReason?: string; notes?: string }) { return (await api.post<AdminOrderDto>(`/orders/${orderId}/cancel`, payload)).data; },
+  async completeOrder(orderId: number, payload: { paymentMethod: "Efectivo" | "Yape"; receivedAmount?: number; yapeConfirmed?: boolean; paymentReference?: string }) { return (await api.post(`/sales/orders/${orderId}/complete`, payload)).data; },
   async sales(params: SaleReportQuery = {}) { return (await api.get<SaleDto[]>("/sales", { params })).data; },
+  async cashCurrent() { return (await api.get<CashSessionDto | null>("/cash/current")).data; },
+  async cashHistory() { return (await api.get<CashSessionDto[]>("/cash/history")).data; },
+  async openCash(input: { openingCash: number; notes?: string }) { return (await api.post<CashSessionDto>("/cash/open", input)).data; },
+  async cashMovement(type: "inflows" | "withdrawals", input: { amount: number; reason: string }) { return (await api.post(`/cash/${type}`, input)).data; },
+  async closeCash(input: { countedCash: number; verifiedYape: number; notes?: string; differenceReason?: string }) { return (await api.post<CashSessionDto>("/cash/close", input)).data; },
   async ingredients(lowStock = false) {
     return (await api.get<IngredientDto[]>(lowStock ? "/ingredients/low-stock" : "/ingredients")).data;
   },

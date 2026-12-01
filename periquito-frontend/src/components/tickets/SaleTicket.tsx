@@ -18,6 +18,10 @@ export interface SaleTicketData {
   waiterName: string;
   soldAt: string;
   totalAmount: number;
+  paymentMethod: "Efectivo" | "Yape" | null;
+  receivedAmount: number | null;
+  changeAmount: number | null;
+  paymentReference?: string | null;
   details: SaleTicketItem[];
 }
 
@@ -68,6 +72,7 @@ export function SaleTicket({
           </ul>
         </div>
         <div className="flex items-center justify-between py-3 text-base font-extrabold"><span>Total</span><span>{formatCurrency(ticket.totalAmount)}</span></div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-dashed border-slate-300 py-3 text-xs"><dt>Pago</dt><dd className="text-right font-semibold">{ticket.paymentMethod ?? "Sin registro histórico"}</dd>{ticket.paymentMethod === "Efectivo" && <><dt>Recibido</dt><dd className="text-right">{ticket.receivedAmount == null ? "—" : formatCurrency(ticket.receivedAmount)}</dd><dt>Vuelto</dt><dd className="text-right font-semibold">{ticket.changeAmount == null ? "—" : formatCurrency(ticket.changeAmount)}</dd></>}{ticket.paymentReference && <><dt>Referencia</dt><dd className="text-right">{ticket.paymentReference}</dd></>}</dl>
         <footer className="border-t border-dashed border-slate-300 pt-3 text-center">
           <p className="font-semibold">¡Gracias por tu visita!</p>
           <p className="mt-2 text-[10px] font-bold uppercase tracking-wide">Documento interno sin validez tributaria</p>

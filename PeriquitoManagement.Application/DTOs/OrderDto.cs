@@ -23,7 +23,14 @@ public sealed record AdminOrderDto(
     string Status,
     decimal Total,
     decimal? TotalCost,
-    IReadOnlyList<AdminOrderDetailDto> Details);
+    IReadOnlyList<AdminOrderDetailDto> Details,
+    string? CancellationReason = null,
+    string? CancellationDetails = null,
+    string? CancellationNotes = null,
+    DateTime? CancelledAt = null,
+    string? CancelledBy = null);
+
+public sealed record CancelOrderRequest(string Reason, string? CustomReason, string? Notes);
 
 public sealed record CreateOrderRequest(long TableId);
 

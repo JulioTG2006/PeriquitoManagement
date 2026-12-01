@@ -40,7 +40,11 @@ public sealed class GenerateSalesReportHandler(
                 sale.WaiterUsername,
                 sale.Revenue,
                 sale.Cost,
-                sale.GrossProfit)).ToArray(),
+                sale.GrossProfit,
+                sale.PaymentMethod,
+                sale.ReceivedAmount,
+                sale.ChangeAmount,
+                sale.PaymentReference)).ToArray(),
             dashboardData.ProductSales.Select(product => new ReportProductDto(
                 product.DishName,
                 product.QuantitySold,

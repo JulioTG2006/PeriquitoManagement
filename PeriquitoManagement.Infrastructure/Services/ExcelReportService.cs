@@ -36,13 +36,17 @@ public sealed class ExcelReportService : IExcelReportService
         sheet.Cell(4, 2).Value = "Valor";
         SetHeader(sheet.Range(4, 1, 4, 2));
 
+        var cashSales = report.Sales.Where(sale => sale.PaymentMethod == "Efectivo").Sum(sale => sale.Revenue);
+        var yapeSales = report.Sales.Where(sale => sale.PaymentMethod == "Yape").Sum(sale => sale.Revenue);
         var rows = new (string Label, object? Value, bool Money)[]
         {
             ("Ingresos", report.Summary.Revenue, true),
             ("Ganancia bruta", report.Summary.GrossProfit, true),
             ("Costos", report.Summary.Cost, true),
             ("Cantidad de ventas", report.Summary.CompletedOrders, false),
-            ("Ticket promedio", report.Summary.AverageTicket, true)
+            ("Ticket promedio", report.Summary.AverageTicket, true),
+            ("Ventas en efectivo", cashSales, true),
+            ("Ventas por Yape", yapeSales, true)
         };
 
         for (var index = 0; index < rows.Length; index++)
@@ -56,11 +60,12 @@ public sealed class ExcelReportService : IExcelReportService
                 sheet.Range(row, 1, row, 2).Style.Fill.BackgroundColor = XLColor.FromHtml("F3F6FA");
         }
 
-        sheet.Range(4, 1, 9, 2).SetAutoFilter();
-        sheet.Range(10, 1, 10, 2).Merge();
-        sheet.Cell(10, 1).Value = "Costos y ganancias vacíos indican que una venta contiene Misceláneos sin costo histórico conocido.";
-        sheet.Cell(10, 1).Style.Font.Italic = true;
-        sheet.Cell(10, 1).Style.Font.FontColor = XLColor.FromHtml("5B6573");
+        sheet.Range(4, 1, 4 + rows.Length, 2).SetAutoFilter();
+        var noteRow = 5 + rows.Length;
+        sheet.Range(noteRow, 1, noteRow, 2).Merge();
+        sheet.Cell(noteRow, 1).Value = "Costos y ganancias vacíos indican que una venta contiene Misceláneos sin costo histórico conocido.";
+        sheet.Cell(noteRow, 1).Style.Font.Italic = true;
+        sheet.Cell(noteRow, 1).Style.Font.FontColor = XLColor.FromHtml("5B6573");
         sheet.SheetView.FreezeRows(4);
         sheet.Column(1).Width = 30;
         sheet.Column(2).Width = 22;
@@ -68,10 +73,10 @@ public sealed class ExcelReportService : IExcelReportService
 
     private static void WriteSalesSheet(IXLWorksheet sheet, SalesReportDataDto report)
     {
-        SetTitle(sheet, 8, report);
+        SetTitle(sheet, 12, report);
         var headers = new[]
         {
-            "Venta", "Pedido", "Fecha (Perú)", "Mesa", "Mesero", "Ingresos", "Costos", "Ganancia bruta"
+            "Venta", "Pedido", "Fecha (Perú)", "Mesa", "Mesero", "Ingresos", "Costos", "Ganancia bruta", "Medio de pago", "Recibido", "Vuelto", "Referencia"
         };
         WriteHeaders(sheet, 4, headers);
 
@@ -89,13 +94,18 @@ public sealed class ExcelReportService : IExcelReportService
             sheet.Cell(row, 6).Value = sale.Revenue;
             sheet.Cell(row, 7).Value = sale.Cost;
             sheet.Cell(row, 8).Value = sale.GrossProfit;
+            sheet.Cell(row, 9).Value = sale.PaymentMethod ?? "Sin registro histórico";
+            sheet.Cell(row, 10).Value = sale.ReceivedAmount;
+            sheet.Cell(row, 11).Value = sale.ChangeAmount;
+            sheet.Cell(row, 12).Value = sale.PaymentReference;
             SetCurrency(sheet.Range(row, 6, row, 8));
+            SetCurrency(sheet.Range(row, 10, row, 11));
             row++;
         }
 
         var lastDataRow = row - 1;
         sheet.Range(4, 1, Math.Max(4, lastDataRow), headers.Length).SetAutoFilter();
-        WriteTotals(sheet, row, 8, $"TOTAL ({report.Sales.Count} ventas)", 0,
+        WriteTotals(sheet, row, 12, $"TOTAL ({report.Sales.Count} ventas)", 0,
             report.Sales.Sum(sale => sale.Revenue),
             SumIfKnown(report.Sales.Select(sale => sale.Cost)),
             SumIfKnown(report.Sales.Select(sale => sale.GrossProfit)));
@@ -190,7 +200,7 @@ public sealed class ExcelReportService : IExcelReportService
         decimal? grossProfit)
     {
         sheet.Cell(row, 1).Value = label;
-        if (columns == 8)
+        if (columns >= 8)
         {
             sheet.Cell(row, 2).Value = quantityOrCount;
             sheet.Cell(row, 6).Value = revenue;
