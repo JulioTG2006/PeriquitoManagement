@@ -3,12 +3,13 @@ import { Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Brand } from "../components/Brand";
+import { LoadingState } from "../components/LoadingState";
 import { useAuth } from "../context/AuthContext";
 import { getApiErrorMessage } from "../services/api";
 import { roleLandingPath } from "../utils/format";
 
 export function LoginPage() {
-  const { login, isAuthenticated, user } = useAuth();
+  const { login, isAuthenticated, user, isInitializing, connectionUnavailable, retrySession } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -16,6 +17,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (isAuthenticated && user) return <Navigate to={roleLandingPath(user.role)} replace />;
+  if (isInitializing) return <LoadingState label="Restaurando sesión" />;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,6 +58,7 @@ export function LoginPage() {
               <h2 className="mt-2 text-3xl font-bold tracking-tight text-navy">Iniciar sesión</h2>
               <p className="mt-2 text-sm text-slate-500">Ingresa con tu cuenta de Periquito.</p>
             </div>
+            {connectionUnavailable && <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><p>No hay conexión con el servidor. La sesión no se ha borrado.</p><button className="mt-2 inline-flex items-center gap-2 font-bold" onClick={() => void retrySession()} type="button">Volver a intentar</button></div>}
             <form className="space-y-5" onSubmit={handleSubmit}>
               <label className="block text-sm font-semibold text-slate-700">
                 Usuario
@@ -78,7 +81,7 @@ export function LoginPage() {
                 {submitting ? "Verificando acceso…" : "Entrar al sistema"}
               </button>
             </form>
-            <p className="mt-6 text-center text-xs leading-5 text-slate-400">La sesión se pierde al recargar o cerrar esta página.</p>
+            <p className="mt-6 text-center text-xs leading-5 text-slate-400">La sesión puede mantenerse hasta 24 horas. También puedes cerrarla desde el menú de tu cuenta.</p>
           </div>
           <p className="mt-6 text-center text-xs text-slate-400">© {new Date().getFullYear()} Restaurante Periquito</p>
         </div>

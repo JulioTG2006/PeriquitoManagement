@@ -25,10 +25,11 @@ button { cursor: pointer; }
   @page { size: 80mm 200mm; margin: 3mm; }
   html, body, #root { width: 80mm !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
   body * { visibility: hidden !important; }
-  .sale-ticket-print, .sale-ticket-print *, .kitchen-ticket-print, .kitchen-ticket-print * { visibility: visible !important; }
-  .sale-ticket-print, .kitchen-ticket-print { position: absolute !important; inset: 0 auto auto 0 !important; width: 74mm !important; margin: 0 !important; padding: 0 !important; color: #111 !important; background: #fff !important; font: 11px/1.35 Arial, sans-serif !important; box-shadow: none !important; }
-  .kitchen-ticket-print[data-paper="58"] { width: 54mm !important; font-size: 10px !important; }
+  .sale-ticket-print, .sale-ticket-print *, .kitchen-ticket-print, .kitchen-ticket-print *, .pre-account-print, .pre-account-print * { visibility: visible !important; }
+  .sale-ticket-print, .kitchen-ticket-print, .pre-account-print { position: absolute !important; inset: 0 auto auto 0 !important; width: 74mm !important; margin: 0 !important; padding: 0 !important; color: #111 !important; background: #fff !important; font: 11px/1.35 Arial, sans-serif !important; box-shadow: none !important; }
+  .kitchen-ticket-print[data-paper="58"], .pre-account-print[data-paper="58"], .sale-ticket-print[data-paper="58"] { width: 54mm !important; font-size: 10px !important; }
   .sale-ticket-print img { width: 34mm !important; height: 34mm !important; }
+  .sale-ticket-print[data-paper="58"] img { width: 24mm !important; height: 24mm !important; }
   .sale-ticket-print li { break-inside: avoid; }
   .ticket-no-print { display: none !important; }
 }

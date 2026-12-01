@@ -481,7 +481,13 @@ dotnet user-secrets set "Jwt:Issuer" "PeriquitoManagement"
 dotnet user-secrets set "Jwt:Audience" "PeriquitoManagementFrontend"
 dotnet user-secrets set "Jwt:ExpirationMinutes" "30"
 dotnet user-secrets set "Cors:AllowedOrigins:0" "http://localhost:5173"
+dotnet user-secrets set "AuthSession:LifetimeHours" "24"
+dotnet user-secrets set "AuthSession:CookieSameSite" "Lax"
 ```
+
+Los access tokens duran entre 5 y 60 minutos (15 por defecto). La sesión persistente dura como máximo 24 horas y se renueva bajo demanda con un refresh token rotatorio en cookie `HttpOnly`; el refresh token se guarda hasheado en `user_sessions`. El navegador conserva el access token solo en memoria, por lo que F5 o reabrir el navegador recuperan la sesión mediante la cookie. No hay temporizador de inactividad. Cerrar sesión revoca el registro del servidor. El backend valida en cada petición protegida que la sesión, la cuenta y el rol sigan activos. En producción, la cookie usa `Secure`; el frontend y backend de Render deben conservar orígenes CORS exactos, y no usar `SameSite=None` sin HTTPS.
+
+El API de autenticación incluye `POST /api/auth/refresh` y `POST /api/auth/logout`, además de login y `GET /api/auth/me`. Refresh y logout exigen un encabezado `Origin` confiable para proteger las operaciones basadas en cookie.
 
 Para habilitar el aprovisionamiento local inicial, configura temporalmente `BootstrapUsers:Enabled`, `BootstrapUsers:Administrator:Username`, `BootstrapUsers:Administrator:FullName`, `BootstrapUsers:Administrator:Password`, `BootstrapUsers:Waiter:Username`, `BootstrapUsers:Waiter:FullName` y `BootstrapUsers:Waiter:Password` en User Secrets. Las contraseñas de bootstrap deben tener entre 12 y 128 caracteres. El proceso usa el servicio de hashing existente y omite las cuentas que ya existen. Una vez creadas, deshabilita `BootstrapUsers:Enabled` y elimina los secretos de contraseñas iniciales.
 
@@ -534,6 +540,8 @@ Configura en el Web Service estas variables; los valores secretos deben configur
 | `Jwt__Issuer` | Emisor configurado para el token. |
 | `Jwt__Audience` | Audiencia configurada para el token. |
 | `Jwt__ExpirationMinutes` | Tiempo de vida del token; el despliegue usa 30 minutos. |
+| `AuthSession__LifetimeHours` | Duración absoluta máxima de sesión, entre 1 y 24 horas; recomendado `24`. |
+| `AuthSession__CookieSameSite` | `Lax` para los subdominios de Render y el proxy local. |
 | `Cors__AllowedOrigins__0` | Origen exacto del frontend público. |
 | `BootstrapUsers__Enabled` | Debe quedar `false` después del aprovisionamiento inicial. |
 

@@ -7,6 +7,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
+import axios from "axios";
 import { toast } from "sonner";
 import { authService } from "../services/authService";
 import { setAccessToken, setUnauthorizedHandler } from "../services/api";
@@ -16,25 +17,75 @@ interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
   isAuthenticated: boolean;
+  isInitializing: boolean;
+  connectionUnavailable: boolean;
   login: (username: string, password: string) => Promise<AuthUser>;
   logout: (message?: string) => void;
   verifySession: () => Promise<void>;
+  retrySession: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function isAuthenticationFailure(error: unknown) {
+  return axios.isAxiosError(error) && error.response?.status === 401;
+}
+
 export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [isInitializing, setIsInitializing] = useState(true);
+  const [connectionUnavailable, setConnectionUnavailable] = useState(false);
 
-  const logout = useCallback((message?: string) => {
+  const clearLocalSession = useCallback(() => {
     setAccessToken(null);
     setToken(null);
-    setExpiresAt(null);
     setUser(null);
-    if (message) toast.info(message);
   }, []);
+
+  const logout = useCallback((message?: string) => {
+    clearLocalSession();
+    setConnectionUnavailable(false);
+    void authService.logout().then(() => {
+      if (message) toast.info(message);
+    }).catch(() => {
+      toast.error("La sesión se cerró en este dispositivo", {
+        description: "No se pudo confirmar la revocación en el servidor. Conéctate y vuelve a iniciar sesión.",
+      });
+    });
+  }, [clearLocalSession]);
+
+  const restoreSession = useCallback(async () => {
+    setIsInitializing(true);
+    try {
+      const refreshed = await authService.refresh();
+      setAccessToken(refreshed.accessToken);
+      setToken(refreshed.accessToken);
+      const fallbackUser: AuthUser = refreshed.user;
+      try {
+        const current = await authService.me();
+        setUser({ ...fallbackUser, id: current.id, username: current.username, role: current.role });
+        setConnectionUnavailable(false);
+      } catch (error) {
+        if (isAuthenticationFailure(error)) {
+          clearLocalSession();
+          setConnectionUnavailable(false);
+        } else {
+          setUser(fallbackUser);
+          setConnectionUnavailable(true);
+        }
+      }
+    } catch (error) {
+      if (isAuthenticationFailure(error)) {
+        clearLocalSession();
+        setConnectionUnavailable(false);
+      } else {
+        setConnectionUnavailable(true);
+      }
+    } finally {
+      setIsInitializing(false);
+    }
+  }, [clearLocalSession]);
 
   const verifySession = useCallback(async () => {
     if (!token) return;
@@ -48,54 +99,47 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const result = await authService.login(username, password);
     setAccessToken(result.accessToken);
     setToken(result.accessToken);
-    setExpiresAt(result.expiresAtUtc);
-
     try {
       const current = await authService.me();
-      const authenticatedUser = {
+      const authenticatedUser: AuthUser = {
         id: current.id,
         username: current.username,
         fullName: result.user.fullName,
         role: current.role,
       };
       setUser(authenticatedUser);
+      setConnectionUnavailable(false);
       return authenticatedUser;
     } catch (error) {
-      setAccessToken(null);
-      setToken(null);
-      setExpiresAt(null);
-      setUser(null);
+      clearLocalSession();
       throw error;
     }
-  }, []);
+  }, [clearLocalSession]);
+
+  const retrySession = useCallback(async () => {
+    await restoreSession();
+  }, [restoreSession]);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => logout("Tu sesión venció. Inicia sesión nuevamente."));
+    void restoreSession();
+  }, [restoreSession]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => logout("La sesión dejó de ser válida. Inicia sesión nuevamente."));
     return () => setUnauthorizedHandler(undefined);
   }, [logout]);
-
-  useEffect(() => {
-    if (!expiresAt) return;
-    const remaining = new Date(expiresAt).getTime() - Date.now();
-    if (remaining <= 0) {
-      logout("Tu sesión venció. Inicia sesión nuevamente.");
-      return;
-    }
-    const timeout = window.setTimeout(
-      () => logout("Tu sesión venció. Inicia sesión nuevamente."),
-      remaining,
-    );
-    return () => window.clearTimeout(timeout);
-  }, [expiresAt, logout]);
 
   const value = useMemo<AuthContextValue>(() => ({
     user,
     token,
     isAuthenticated: Boolean(user && token),
+    isInitializing,
+    connectionUnavailable,
     login,
     logout,
     verifySession,
-  }), [user, token, login, logout, verifySession]);
+    retrySession,
+  }), [user, token, isInitializing, connectionUnavailable, login, logout, verifySession, retrySession]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -40,6 +40,8 @@ public partial class PeriquitoDbContext : DbContext
 
     public virtual DbSet<CashMovement> CashMovements { get; set; }
 
+    public virtual DbSet<UserSession> UserSessions { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Category>(entity =>
@@ -347,6 +349,24 @@ public partial class PeriquitoDbContext : DbContext
             entity.Property(e => e.CreatedByUserId).HasColumnName("created_by_user_id");
             entity.HasOne(e => e.CashSession).WithMany(s => s.Movements).HasForeignKey(e => e.CashSessionId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(e => e.CreatedByUser).WithMany().HasForeignKey(e => e.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("user_sessions_pkey");
+            entity.ToTable("user_sessions");
+            entity.HasIndex(e => e.RefreshTokenHash, "ux_user_sessions_refresh_token_hash").IsUnique();
+            entity.HasIndex(e => new { e.UserId, e.RevokedAt, e.ExpiresAt }, "ix_user_sessions_user_active");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.RefreshTokenHash).HasMaxLength(64).HasColumnName("refresh_token_hash");
+            entity.Property(e => e.RoleName).HasMaxLength(30).HasColumnName("role_name");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.ExpiresAt).HasColumnName("expires_at");
+            entity.Property(e => e.LastRefreshedAt).HasColumnName("last_refreshed_at");
+            entity.Property(e => e.RevokedAt).HasColumnName("revoked_at");
+            entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("user_sessions_user_id_fkey");
         });
 
         modelBuilder.Entity<Table>(entity =>

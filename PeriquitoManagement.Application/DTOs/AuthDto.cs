@@ -13,6 +13,8 @@ public sealed record TokenResponse(
     DateTime ExpiresAtUtc,
     AuthenticatedUserDto User);
 
+public sealed record AuthSessionIssue(TokenResponse Token, string RefreshToken, DateTime SessionExpiresAtUtc);
+
 public sealed record CurrentUserDto(long Id, string Username, string Role);
 
 public sealed record UserDto(

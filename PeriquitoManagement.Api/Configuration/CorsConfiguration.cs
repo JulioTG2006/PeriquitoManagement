@@ -16,6 +16,7 @@ public static class CorsConfiguration
                 policy.WithOrigins(allowedOrigins)
                     .AllowAnyHeader()
                     .AllowAnyMethod()
+                    .AllowCredentials()
                     .WithExposedHeaders("Content-Disposition");
             }
         }));

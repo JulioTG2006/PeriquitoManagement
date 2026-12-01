@@ -35,8 +35,7 @@ public static class DependencyInjection
             provider => provider.GetRequiredService<IOrderRepository>());
         services.AddScoped<IKitchenTicketRepository, KitchenTicketRepository>();
         services.AddScoped<ICashSessionRepository, CashSessionRepository>();
-        services.AddScoped<ICashSessionRepository, CashSessionRepository>();
-        services.AddScoped<ICashSessionRepository, CashSessionRepository>();
+        services.AddScoped<IUserSessionRepository, UserSessionRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IRepository<Sale>>(
             provider => provider.GetRequiredService<ISaleRepository>());
@@ -52,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<IDatabaseHealthService, DatabaseHealthService>();
         services.AddScoped<IPasswordService, PasswordService>();
         services.AddScoped<ITokenService, TokenService>();
+        services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<IUserBootstrapper, UserBootstrapper>();
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 

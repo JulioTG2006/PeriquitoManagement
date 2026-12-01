@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { FileDown, Printer } from "lucide-react";
 import { Modal } from "../admin/AdminUi";
 import { formatCurrency, formatPeruDateTime } from "../../utils/format";
@@ -36,6 +36,7 @@ export function SaleTicket({
   onBackToTables?: () => void;
   autoPrint?: boolean;
 }) {
+  const [paperWidth, setPaperWidth] = useState<58 | 80>(80);
   useEffect(() => {
     if (!autoPrint) return;
     const timeout = window.setTimeout(() => window.print(), 350);
@@ -45,11 +46,13 @@ export function SaleTicket({
   return <Modal title={`Ticket de venta #${ticket.saleId}`} description="Documento interno de consumo. Puedes imprimirlo o guardarlo como PDF." onClose={onClose}>
     <div className="space-y-4">
       <div className="ticket-no-print flex flex-wrap gap-2">
+        <label className="text-sm font-semibold text-slate-700">Papel<select className="field-input ml-2 inline-block w-auto py-2" onChange={(event) => setPaperWidth(Number(event.target.value) as 58 | 80)} value={paperWidth}><option value={58}>58 mm</option><option value={80}>80 mm</option></select></label>
         <button className="button-primary" onClick={() => window.print()} type="button"><Printer size={17} />Imprimir ticket</button>
         <button className="button-secondary" onClick={() => window.print()} type="button"><FileDown size={17} />Guardar como PDF</button>
         {onBackToTables && <button className="button-quiet sm:ml-auto" onClick={onBackToTables} type="button">Regresar a mesas</button>}
       </div>
-      <article className="sale-ticket-print mx-auto w-full max-w-[360px] border border-dashed border-slate-300 bg-white p-5 text-slate-900 shadow-sm">
+      <style>{`@media print { @page { size: ${paperWidth}mm auto; margin: 2mm; } }`}</style>
+      <article className="sale-ticket-print mx-auto w-full max-w-[360px] border border-dashed border-slate-300 bg-white p-5 text-slate-900 shadow-sm" data-paper={paperWidth}>
         <header className="flex flex-col items-center border-b border-dashed border-slate-300 pb-4 text-center">
           <img alt="Cevichería Periquito" className="size-28 rounded-full object-contain" src="/logo-periquito.png" />
           <h2 className="mt-2 text-lg font-extrabold tracking-wide">CEVICHERÍA PERIQUITO</h2>

@@ -74,6 +74,7 @@ public sealed class CreateUserHandler(
 
 public sealed class UpdateUserHandler(
     IUserRepository users,
+    IUserSessionRepository sessions,
     IPasswordService passwords,
     IUnitOfWork unitOfWork)
     : IRequestHandler<UpdateUserCommand, UserDto>
@@ -95,6 +96,8 @@ public sealed class UpdateUserHandler(
                 && await users.CountActiveAdministratorsAsync(cancellationToken) <= 1)
                 throw new ConflictException("The last active administrator cannot be deactivated or reassigned.");
 
+            var revokeSessions = !request.IsActive || roleName != user.Role.Name || request.Password is not null;
+
             if (request.Password is not null)
             {
                 UserValidation.Password(request.Password);
@@ -106,6 +109,8 @@ public sealed class UpdateUserHandler(
             user.Role = role;
             user.IsActive = request.IsActive;
             users.Update(user);
+            if (revokeSessions)
+                await sessions.RevokeForUserAsync(user.Id, DateTime.UtcNow, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await unitOfWork.CommitTransactionAsync(cancellationToken);
             return UserMapping.ToDto(user);
@@ -118,7 +123,7 @@ public sealed class UpdateUserHandler(
     }
 }
 
-public sealed class DeactivateUserHandler(IUserRepository users, IUnitOfWork unitOfWork)
+public sealed class DeactivateUserHandler(IUserRepository users, IUserSessionRepository sessions, IUnitOfWork unitOfWork)
     : IRequestHandler<DeactivateUserCommand>
 {
     public async Task Handle(DeactivateUserCommand request, CancellationToken cancellationToken)
@@ -133,6 +138,7 @@ public sealed class DeactivateUserHandler(IUserRepository users, IUnitOfWork uni
                 throw new ConflictException("The last active administrator cannot be deactivated.");
             user.IsActive = false;
             users.Update(user);
+            await sessions.RevokeForUserAsync(user.Id, DateTime.UtcNow, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await unitOfWork.CommitTransactionAsync(cancellationToken);
         }

@@ -12,7 +12,7 @@ public sealed class TokenService(IOptions<JwtOptions> options) : ITokenService
 {
     private readonly JwtOptions _options = options.Value;
 
-    public TokenResponse CreateToken(long userId, string username, string fullName, string role)
+    public TokenResponse CreateToken(long userId, string username, string fullName, string role, Guid sessionId)
     {
         var now = DateTime.UtcNow;
         var expiresAt = now.AddMinutes(_options.ExpirationMinutes);
@@ -23,7 +23,8 @@ public sealed class TokenService(IOptions<JwtOptions> options) : ITokenService
             new Claim(ClaimTypes.Name, username),
             new Claim(ClaimTypes.GivenName, fullName),
             new Claim(ClaimTypes.Role, role),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new Claim("auth_session_id", sessionId.ToString("N"))
         };
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Key));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

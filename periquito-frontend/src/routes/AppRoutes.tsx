@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { toast } from "sonner";
+import { RefreshCw, WifiOff } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { AdminLayout } from "../layouts/AdminLayout";
 import { WaiterLayout } from "../layouts/WaiterLayout";
@@ -25,7 +26,9 @@ import { roleLandingPath } from "../utils/format";
 const DashboardPage = lazy(() => import("../pages/admin/DashboardPage").then((module) => ({ default: module.DashboardPage })));
 
 function Authenticated({ allowedRole }: { allowedRole?: "Administrador" | "Mesero" }) {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, isInitializing, connectionUnavailable, retrySession } = useAuth();
+  if (isInitializing && !isAuthenticated) return <LoadingState label="Restaurando sesión" />;
+  if (connectionUnavailable && !isAuthenticated) return <SessionRecovery onRetry={() => void retrySession()} />;
   if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
   if (allowedRole && user.role !== allowedRole) {
     toast.error("Acceso denegado", { description: "Tu rol no puede abrir esta sección." });
@@ -35,8 +38,14 @@ function Authenticated({ allowedRole }: { allowedRole?: "Administrador" | "Meser
 }
 
 function HomeRedirect() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, isInitializing, connectionUnavailable, retrySession } = useAuth();
+  if (isInitializing && !isAuthenticated) return <LoadingState label="Restaurando sesión" />;
+  if (connectionUnavailable && !isAuthenticated) return <SessionRecovery onRetry={() => void retrySession()} />;
   return <Navigate to={isAuthenticated && user ? roleLandingPath(user.role) : "/login"} replace />;
+}
+
+function SessionRecovery({ onRetry }: { onRetry: () => void }) {
+  return <main className="grid min-h-screen place-items-center bg-canvas p-5"><section className="surface-card max-w-md p-8 text-center"><WifiOff className="mx-auto text-amber" size={34}/><h1 className="mt-4 text-xl font-bold text-navy">No hay conexión con el servidor</h1><p className="mt-2 text-sm leading-6 text-slate-600">Tu sesión no se cerró. Comprueba tu conexión y vuelve a intentar restaurarla.</p><button className="button-primary mt-5" onClick={onRetry} type="button"><RefreshCw size={16}/>Volver a intentar</button></section></main>;
 }
 
 export function AppRoutes() {
