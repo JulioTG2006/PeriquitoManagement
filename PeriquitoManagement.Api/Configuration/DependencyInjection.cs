@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IRepository<Order>>(
             provider => provider.GetRequiredService<IOrderRepository>());
+        services.AddScoped<IKitchenTicketRepository, KitchenTicketRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IRepository<Sale>>(
             provider => provider.GetRequiredService<ISaleRepository>());

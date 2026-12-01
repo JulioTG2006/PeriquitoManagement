@@ -87,6 +87,31 @@ export interface OrderResponse {
   details: OrderDetailResponse[];
 }
 
+export interface KitchenTicketLineResponse {
+  sourceOrderDetailId: number;
+  action: "Preparar" | "Correccion" | "Anulacion";
+  itemName: string;
+  quantity: number;
+  previousQuantity: number | null;
+  observations: string | null;
+  previousObservations: string | null;
+  referenceTicketNumber: number | null;
+}
+
+export interface KitchenTicketResponse {
+  id: number;
+  number: number;
+  orderId: number;
+  tableNumber: number | null;
+  waiterName: string;
+  createdAt: string;
+  type: "Inicial" | "Adicional" | "Correccion" | "Anulacion";
+  createdBy: string;
+  reason: string | null;
+  lines: KitchenTicketLineResponse[];
+  isReplay: boolean;
+}
+
 export interface SaleConfirmationResponse {
   id: number;
   orderId: number;

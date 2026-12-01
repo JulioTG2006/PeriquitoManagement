@@ -1,6 +1,7 @@
 using MediatR;
 using PeriquitoManagement.Application.DTOs;
 using PeriquitoManagement.Application.Exceptions;
+using PeriquitoManagement.Application.UseCases.KitchenTickets;
 using PeriquitoManagement.Domain.Constants;
 using PeriquitoManagement.Domain.Entities;
 using PeriquitoManagement.Domain.Interfaces;
@@ -19,7 +20,7 @@ public sealed record AddOrderItemCommand(long OrderId, long DishId, int Quantity
 public sealed record AddMiscellaneousItemCommand(long OrderId, string Description, decimal UnitPrice, int Quantity, string? Observations) : IRequest<OrderDto>;
 public sealed record SetOrderItemQuantityCommand(long OrderId, long OrderDetailId, int Quantity, string? Observations) : IRequest<OrderDto>;
 public sealed record RemoveOrderItemCommand(long OrderId, long OrderDetailId) : IRequest<OrderDto>;
-public sealed record CancelOrderCommand(long OrderId) : IRequest<OrderDto>;
+public sealed record CancelOrderCommand(long OrderId, long UserId, string? Reason = null) : IRequest<OrderDto>;
 
 public sealed class GetActiveOrdersHandler(IOrderRepository orders)
     : IRequestHandler<GetActiveOrdersQuery, IReadOnlyList<OrderDto>>
@@ -289,6 +290,7 @@ public sealed class RemoveOrderItemHandler(IOrderRepository orders, IUnitOfWork 
 public sealed class CancelOrderHandler(
     IOrderRepository orders,
     ITableRepository tables,
+    IKitchenTicketRepository kitchenTickets,
     IUnitOfWork unitOfWork)
     : IRequestHandler<CancelOrderCommand, OrderDto>
 {
@@ -298,6 +300,37 @@ public sealed class CancelOrderHandler(
         try
         {
             var order = await OrderCommands.ActiveOrderForUpdateAsync(orders, request.OrderId, cancellationToken);
+            var history = await kitchenTickets.GetByOrderAsync(order.Id, cancellationToken);
+            var activeLines = KitchenTicketDiff.GetLatestActiveLines(history);
+            if (activeLines.Count > 0)
+            {
+                var reason = string.IsNullOrWhiteSpace(request.Reason)
+                    ? "Cancelación total del pedido"
+                    : request.Reason.Trim();
+                if (reason.Length > 250)
+                    throw new ValidationException(new Dictionary<string, string[]> { ["reason"] = ["El motivo admite hasta 250 caracteres."] });
+                var cancellationTicket = new KitchenTicket
+                {
+                    OrderId = order.Id,
+                    SequenceNumber = history.Max(ticket => ticket.SequenceNumber) + 1,
+                    Type = "Anulacion",
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedByUserId = request.UserId,
+                    IdempotencyKey = Guid.NewGuid(),
+                    Reason = reason,
+                    Lines = activeLines.Select(item => new KitchenTicketLine
+                    {
+                        SourceOrderDetailId = item.line.SourceOrderDetailId,
+                        Action = "Anulacion",
+                        ItemName = item.line.ItemName,
+                        Quantity = 0,
+                        PreviousQuantity = item.line.Quantity,
+                        PreviousObservations = item.line.Observations,
+                        ReferenceTicketId = item.ticket.Id
+                    }).ToList()
+                };
+                await kitchenTickets.AddAsync(cancellationTicket, cancellationToken);
+            }
             if (order.TableId.HasValue)
             {
                 var table = await tables.GetByIdForUpdateAsync(order.TableId.Value, cancellationToken)

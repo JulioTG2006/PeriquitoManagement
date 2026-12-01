@@ -32,6 +32,10 @@ public partial class PeriquitoDbContext : DbContext
 
     public virtual DbSet<User> Users { get; set; }
 
+    public virtual DbSet<KitchenTicket> KitchenTickets { get; set; }
+
+    public virtual DbSet<KitchenTicketLine> KitchenTicketLines { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Category>(entity =>
@@ -332,6 +336,47 @@ public partial class PeriquitoDbContext : DbContext
                 .HasForeignKey(d => d.RoleId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("users_role_id_fkey");
+        });
+
+        modelBuilder.Entity<KitchenTicket>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("kitchen_tickets_pkey");
+            entity.ToTable("kitchen_tickets");
+            entity.HasIndex(e => new { e.OrderId, e.SequenceNumber }, "ux_kitchen_tickets_order_sequence").IsUnique();
+            entity.HasIndex(e => e.IdempotencyKey, "ux_kitchen_tickets_idempotency_key").IsUnique();
+            entity.Property(e => e.Id).UseIdentityAlwaysColumn().HasColumnName("id");
+            entity.Property(e => e.OrderId).HasColumnName("order_id");
+            entity.Property(e => e.SequenceNumber).HasColumnName("sequence_number");
+            entity.Property(e => e.Type).HasMaxLength(20).HasColumnName("type");
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP").HasColumnName("created_at");
+            entity.Property(e => e.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(e => e.IdempotencyKey).HasColumnName("idempotency_key");
+            entity.Property(e => e.Reason).HasMaxLength(250).HasColumnName("reason");
+            entity.HasOne(e => e.Order).WithMany().HasForeignKey(e => e.OrderId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("kitchen_tickets_order_id_fkey");
+            entity.HasOne(e => e.CreatedByUser).WithMany().HasForeignKey(e => e.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("kitchen_tickets_created_by_user_id_fkey");
+        });
+
+        modelBuilder.Entity<KitchenTicketLine>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("kitchen_ticket_lines_pkey");
+            entity.ToTable("kitchen_ticket_lines");
+            entity.HasIndex(e => e.KitchenTicketId, "ix_kitchen_ticket_lines_ticket_id");
+            entity.Property(e => e.Id).UseIdentityAlwaysColumn().HasColumnName("id");
+            entity.Property(e => e.KitchenTicketId).HasColumnName("kitchen_ticket_id");
+            entity.Property(e => e.SourceOrderDetailId).HasColumnName("source_order_detail_id");
+            entity.Property(e => e.Action).HasMaxLength(20).HasColumnName("action");
+            entity.Property(e => e.ItemName).HasMaxLength(200).HasColumnName("item_name");
+            entity.Property(e => e.Quantity).HasColumnName("quantity");
+            entity.Property(e => e.PreviousQuantity).HasColumnName("previous_quantity");
+            entity.Property(e => e.Observations).HasMaxLength(1000).HasColumnName("observations");
+            entity.Property(e => e.PreviousObservations).HasMaxLength(1000).HasColumnName("previous_observations");
+            entity.Property(e => e.ReferenceTicketId).HasColumnName("reference_ticket_id");
+            entity.HasOne(e => e.KitchenTicket).WithMany(t => t.Lines).HasForeignKey(e => e.KitchenTicketId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("kitchen_ticket_lines_ticket_id_fkey");
+            entity.HasOne(e => e.ReferenceTicket).WithMany().HasForeignKey(e => e.ReferenceTicketId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("kitchen_ticket_lines_reference_ticket_id_fkey");
         });
 
         OnModelCreatingPartial(modelBuilder);

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PeriquitoManagement.Application.DTOs;
 using PeriquitoManagement.Application.UseCases.Orders;
+using PeriquitoManagement.Application.UseCases.KitchenTickets;
 using PeriquitoManagement.Domain.Constants;
 
 namespace PeriquitoManagement.Api.Controllers;
@@ -106,8 +107,32 @@ public sealed class OrdersController(ISender sender) : ControllerBase
     }
 
     [HttpPost("{orderId:long}/cancel")]
-    public async Task<ActionResult<OrderDto>> Cancel(long orderId, CancellationToken cancellationToken)
+    public async Task<ActionResult<OrderDto>> Cancel(long orderId, [FromQuery] string? reason, CancellationToken cancellationToken)
     {
-        return Ok(await sender.Send(new CancelOrderCommand(orderId), cancellationToken));
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+        return Ok(await sender.Send(new CancelOrderCommand(orderId, userId, reason), cancellationToken));
+    }
+
+    [HttpGet("{orderId:long}/kitchen-tickets")]
+    public async Task<ActionResult<IReadOnlyList<KitchenTicketDto>>> GetKitchenTickets(long orderId, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetKitchenTicketsQuery(orderId), cancellationToken));
+
+    [HttpPost("{orderId:long}/kitchen-tickets")]
+    [ProducesResponseType<KitchenTicketDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<KitchenTicketDto>> CreateKitchenTicket(
+        long orderId,
+        [FromBody] CreateKitchenTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+        var ticket = await sender.Send(new CreateKitchenTicketCommand(orderId, userId, request.IdempotencyKey, request.Reason), cancellationToken);
+        if (ticket.IsReplay)
+            return Ok(ticket);
+        return CreatedAtAction(nameof(GetKitchenTickets), new { orderId }, ticket);
     }
 }

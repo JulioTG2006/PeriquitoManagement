@@ -1,5 +1,5 @@
 import { api } from "./api";
-import type { CategoryResponse, DishResponse, OrderResponse, SaleConfirmationResponse, TableResponse } from "../types/api";
+import type { CategoryResponse, DishResponse, KitchenTicketResponse, OrderResponse, SaleConfirmationResponse, TableResponse } from "../types/api";
 
 export const restaurantService = {
   async getTables() {
@@ -45,6 +45,15 @@ export const restaurantService = {
   async cancelOrder(orderId: number) {
     const response = await api.post<OrderResponse>(`/orders/${orderId}/cancel`);
     return response.data;
+  },
+  async getKitchenTickets(orderId: number) {
+    return (await api.get<KitchenTicketResponse[]>(`/orders/${orderId}/kitchen-tickets`)).data;
+  },
+  async createKitchenTicket(orderId: number, reason?: string) {
+    return (await api.post<KitchenTicketResponse>(`/orders/${orderId}/kitchen-tickets`, {
+      idempotencyKey: crypto.randomUUID(),
+      reason: reason?.trim() || null,
+    })).data;
   },
   async completeOrder(orderId: number) {
     const response = await api.post<SaleConfirmationResponse>(`/sales/orders/${orderId}/complete`);

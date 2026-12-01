@@ -2,12 +2,15 @@ import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { Eye, Plus, ReceiptText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog, DataTable, Form, Modal, PageTitle, SelectField, StatusBadge } from "../../components/admin/AdminUi";
+import { KitchenTicketPreview } from "../../components/tickets/KitchenTicketPreview";
 import { ErrorState } from "../../components/ErrorState";
 import { LoadingState } from "../../components/LoadingState";
 import { useApiResource } from "../../hooks/useApiResource";
 import { adminService } from "../../services/adminService";
+import { restaurantService } from "../../services/restaurantService";
 import { getApiErrorMessage } from "../../services/api";
 import type { AdminDishDto, AdminOrderDto } from "../../types/admin";
+import type { KitchenTicketResponse } from "../../types/api";
 import { formatCurrency, formatPeruDateTime } from "../../utils/format";
 
 const activeStatuses = ["Abierto", "EnPreparacion", "Listo", "Entregado"];
@@ -21,10 +24,16 @@ export function OrdersPage() {
   const [selected, setSelected] = useState<AdminOrderDto | null>(null);
   const [confirmAction, setConfirmAction] = useState<"cancel" | "complete" | null>(null);
   const [saving, setSaving] = useState(false);
+  const [kitchenTickets, setKitchenTickets] = useState<KitchenTicketResponse[]>([]);
+  const [selectedKitchenTicket, setSelectedKitchenTicket] = useState<KitchenTicketResponse | null>(null);
   const rows = useMemo(() => (data ?? []).filter((order) => !status || order.status === status), [data, status]);
 
   async function openOrder(order: AdminOrderDto) {
-    try { setSelected(await adminService.order(order.id)); }
+    try {
+      const [details, tickets] = await Promise.all([adminService.order(order.id), restaurantService.getKitchenTickets(order.id)]);
+      setSelected(details);
+      setKitchenTickets(tickets);
+    }
     catch (cause) { toast.error("No se pudo cargar el pedido", { description: getApiErrorMessage(cause, "Inténtalo nuevamente.") }); }
   }
 
@@ -76,11 +85,13 @@ export function OrdersPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><StatusBadge tone={statusTone(selected.status)}>{statusLabel(selected.status)}</StatusBadge><div className="text-right"><p className="text-xs text-slate-400">Total registrado por la API</p><p className="text-lg font-bold text-navy">{formatCurrency(selected.total)}</p><p className="text-xs text-slate-500">Costo: {selected.totalCost == null ? "No disponible: costo desconocido" : formatCurrency(selected.totalCost)}</p></div></div>
         <div className="space-y-3">{selected.details.length ? selected.details.map((detail) => <div className="rounded-xl border border-slate-100 p-4" key={detail.id}><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold text-navy">{detail.dishName}{detail.isCustom && <span className="ml-2 text-xs font-bold text-amber-700">Misceláneo</span>}</p><p className="mt-1 text-xs text-slate-500">{detail.observations && <>Observaciones: {detail.observations} · </>}Precio {formatCurrency(detail.unitPrice)} · costo {detail.unitCost == null ? "No disponible" : formatCurrency(detail.unitCost)} · subtotal {formatCurrency(detail.subtotal)}</p></div>{activeStatuses.includes(selected.status) && <div className="flex items-center gap-1"><Form onSubmit={(event) => void updateQuantity(event, detail.id, (new FormData(event.currentTarget).get("observations")?.toString() ?? "").trim() || undefined)} className="flex items-center gap-2"><input aria-label={`Cantidad de ${detail.dishName}`} className="field-input w-20 px-2 text-center" defaultValue={detail.quantity} min="1" name="quantity" required type="number" /><input aria-label={`Observaciones de ${detail.dishName}`} className="field-input w-44" defaultValue={detail.observations ?? ""} maxLength={1000} name="observations" placeholder="Observaciones" /><button className="button-secondary px-3" disabled={saving} type="submit">Actualizar</button></Form><button aria-label={`Retirar ${detail.dishName}`} className="button-quiet text-rose-600" disabled={saving} onClick={() => void removeItem(detail.id)} type="button"><Trash2 size={16} /></button></div>}</div></div>) : <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Este pedido no tiene platos.</p>}</div>
+        {kitchenTickets.length > 0 && <section className="space-y-2 rounded-xl border border-teal/20 bg-teal/5 p-4"><h3 className="font-bold text-navy">Historial de comandas</h3>{kitchenTickets.map((ticket) => <button className="flex w-full items-center justify-between rounded-lg bg-white px-3 py-2 text-left text-sm hover:bg-slate-50" key={ticket.id} onClick={() => setSelectedKitchenTicket(ticket)} type="button"><span className="font-semibold text-navy">Comanda #{ticket.number} · {ticket.type}</span><span className="text-xs font-semibold text-teal">Reimprimir</span></button>)}</section>}
         {activeStatuses.includes(selected.status) && <Form onSubmit={addItem} className="grid gap-3 rounded-2xl bg-slate-50 p-4 sm:grid-cols-[1fr_110px_auto] sm:items-end"><label className="block text-sm font-semibold text-slate-700">Agregar plato<select className="field-input mt-2 block" defaultValue="" name="dishId" required><option disabled value="">Selecciona plato</option>{(dishes.data ?? []).map((dish) => <option key={dish.id} value={dish.id}>{dish.name} · {formatCurrency(dish.price)}</option>)}</select></label><label className="block text-sm font-semibold text-slate-700">Cantidad<input className="field-input mt-2 block" defaultValue="1" min="1" name="quantity" required type="number" /></label><button className="button-primary" disabled={saving || dishes.loading} type="submit"><Plus size={16} />Agregar</button></Form>}
         {activeStatuses.includes(selected.status) && <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-between"><button className="button-secondary text-rose-700" onClick={() => setConfirmAction("cancel")} type="button">Cancelar pedido</button><button className="button-primary" disabled={!selected.details.length} onClick={() => setConfirmAction("complete")} type="button"><ReceiptText size={16} />Finalizar y registrar venta</button></div>}
       </div>
     </Modal>}
     {selected && confirmAction && <ConfirmDialog title={confirmAction === "cancel" ? "Cancelar pedido" : "Finalizar pedido"} description={confirmAction === "cancel" ? `Se cancelará el pedido #${selected.id}. La operación quedará registrada por la API.` : `Se registrará la venta del pedido #${selected.id} y se cerrará el servicio.`} confirmLabel={confirmAction === "cancel" ? "Sí, cancelar pedido" : "Sí, finalizar venta"} loading={saving} onCancel={() => setConfirmAction(null)} onConfirm={() => void finishAction()} />}
+    {selectedKitchenTicket && <KitchenTicketPreview isReprint onClose={() => setSelectedKitchenTicket(null)} ticket={selectedKitchenTicket} />}
   </div>;
 }
 
