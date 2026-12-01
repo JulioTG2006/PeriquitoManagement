@@ -1,8 +1,8 @@
 export interface DashboardSummary {
   completedOrders: number;
   revenue: number;
-  grossProfit: number;
-  cost: number;
+  grossProfit: number | null;
+  cost: number | null;
   averageTicket: number;
 }
 
@@ -10,17 +10,17 @@ export interface DashboardDailySales {
   date: string;
   salesCount: number;
   revenue: number;
-  grossProfit: number;
-  cost: number;
+  grossProfit: number | null;
+  cost: number | null;
 }
 
 export interface DashboardProductSales {
-  dishId: number;
+  dishId: number | null;
   dishName: string;
   quantitySold: number;
   revenue: number;
-  cost: number;
-  grossProfit: number;
+  cost: number | null;
+  grossProfit: number | null;
 }
 
 export interface DashboardCurrentStatus {
@@ -65,11 +65,13 @@ export interface DishResponse {
 
 export interface OrderDetailResponse {
   id: number;
-  dishId: number;
+  dishId: number | null;
   dishName: string;
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  observations: string | null;
+  isCustom: boolean;
 }
 
 export interface OrderResponse {

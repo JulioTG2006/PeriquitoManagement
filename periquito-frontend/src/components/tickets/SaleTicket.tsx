@@ -8,6 +8,7 @@ export interface SaleTicketItem {
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  observations?: string | null;
 }
 
 export interface SaleTicketData {
@@ -62,7 +63,7 @@ export function SaleTicket({
           <ul className="space-y-3">
             {ticket.details.map((item, index) => <li className="text-xs" key={`${item.dishName}-${index}`}>
               <div className="flex justify-between gap-2 font-bold"><span>{item.dishName}</span><span>{formatCurrency(item.subtotal)}</span></div>
-              <p className="mt-0.5 text-[11px] text-slate-600">{item.quantity} × {formatCurrency(item.unitPrice)}</p>
+              <p className="mt-0.5 text-[11px] text-slate-600">{item.quantity} × {formatCurrency(item.unitPrice)}</p>{item.observations && <p className="mt-0.5 text-[11px] text-slate-600">Observaciones: {item.observations}</p>}
             </li>)}
           </ul>
         </div>

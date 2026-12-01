@@ -4,26 +4,26 @@ public sealed class DashboardFinancialReadModel
 {
     public long SalesCount { get; set; }
     public decimal Revenue { get; set; }
-    public decimal GrossProfit { get; set; }
-    public decimal Cost { get; set; }
+    public decimal? GrossProfit { get; set; }
+    public decimal? Cost { get; set; }
 }
 
 public sealed class DashboardDailyReadModel
 {
     public DateOnly LocalDate { get; set; }
     public decimal Revenue { get; set; }
-    public decimal GrossProfit { get; set; }
-    public decimal Cost { get; set; }
+    public decimal? GrossProfit { get; set; }
+    public decimal? Cost { get; set; }
     public long SalesCount { get; set; }
 }
 
 public sealed class DashboardProductReadModel
 {
-    public long DishId { get; set; }
+    public long? DishId { get; set; }
     public string DishName { get; set; } = string.Empty;
     public long QuantitySold { get; set; }
     public decimal Revenue { get; set; }
-    public decimal Cost { get; set; }
+    public decimal? Cost { get; set; }
 }
 
 public sealed class DashboardCurrentReadModel
@@ -42,6 +42,6 @@ public sealed class DashboardSaleReadModel
     public short? TableNumber { get; set; }
     public string WaiterUsername { get; set; } = string.Empty;
     public decimal Revenue { get; set; }
-    public decimal Cost { get; set; }
-    public decimal GrossProfit { get; set; }
+    public decimal? Cost { get; set; }
+    public decimal? GrossProfit { get; set; }
 }

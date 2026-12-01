@@ -7,15 +7,15 @@ public sealed record ReportSaleDto(
     short? TableNumber,
     string WaiterUsername,
     decimal Revenue,
-    decimal Cost,
-    decimal GrossProfit);
+    decimal? Cost,
+    decimal? GrossProfit);
 
 public sealed record ReportProductDto(
     string DishName,
     long QuantitySold,
     decimal Revenue,
-    decimal Cost,
-    decimal GrossProfit);
+    decimal? Cost,
+    decimal? GrossProfit);
 
 public sealed record SalesReportDataDto(
     DateOnly? FromDate,

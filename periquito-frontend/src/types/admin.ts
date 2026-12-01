@@ -24,12 +24,14 @@ export interface TableDto {
 
 export interface AdminOrderDetailDto {
   id: number;
-  dishId: number;
+  dishId: number | null;
   dishName: string;
   quantity: number;
   unitPrice: number;
-  unitCost: number;
+  unitCost: number | null;
   subtotal: number;
+  observations: string | null;
+  isCustom: boolean;
 }
 
 export interface AdminOrderDto {
@@ -42,7 +44,7 @@ export interface AdminOrderDto {
   closedAt: string | null;
   status: string;
   total: number;
-  totalCost: number;
+  totalCost: number | null;
   details: AdminOrderDetailDto[];
 }
 
@@ -51,20 +53,23 @@ export interface SaleDto {
   orderId: number;
   soldAt: string;
   totalAmount: number;
-  grossProfit: number;
-  totalCost: number;
+  grossProfit: number | null;
+  totalCost: number | null;
   tableNumber: number | null;
   waiterName: string;
   details: SaleDetailDto[];
 }
 
 export interface SaleDetailDto {
-  dishId: number;
+  id: number;
+  dishId: number | null;
   dishName: string;
   quantity: number;
   unitPrice: number;
-  unitCost: number;
+  unitCost: number | null;
   subtotal: number;
+  observations: string | null;
+  isCustom: boolean;
 }
 
 export interface IngredientDto {

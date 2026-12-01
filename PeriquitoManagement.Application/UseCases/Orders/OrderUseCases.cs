@@ -15,9 +15,10 @@ public sealed record GetAdminOrderByIdQuery(long Id) : IRequest<AdminOrderDto>;
 public sealed record GetActiveOrderByTableQuery(long TableId) : IRequest<OrderDto>;
 public sealed record GetAdminActiveOrderByTableQuery(long TableId) : IRequest<AdminOrderDto>;
 public sealed record CreateOrderCommand(long TableId, long WaiterId) : IRequest<OrderDto>;
-public sealed record AddOrderItemCommand(long OrderId, long DishId, int Quantity) : IRequest<OrderDto>;
-public sealed record SetOrderItemQuantityCommand(long OrderId, long DishId, int Quantity) : IRequest<OrderDto>;
-public sealed record RemoveOrderItemCommand(long OrderId, long DishId) : IRequest<OrderDto>;
+public sealed record AddOrderItemCommand(long OrderId, long DishId, int Quantity, string? Observations) : IRequest<OrderDto>;
+public sealed record AddMiscellaneousItemCommand(long OrderId, string Description, decimal UnitPrice, int Quantity, string? Observations) : IRequest<OrderDto>;
+public sealed record SetOrderItemQuantityCommand(long OrderId, long OrderDetailId, int Quantity, string? Observations) : IRequest<OrderDto>;
+public sealed record RemoveOrderItemCommand(long OrderId, long OrderDetailId) : IRequest<OrderDto>;
 public sealed record CancelOrderCommand(long OrderId) : IRequest<OrderDto>;
 
 public sealed class GetActiveOrdersHandler(IOrderRepository orders)
@@ -155,29 +156,56 @@ public sealed class AddOrderItemHandler(
             if (!dish.IsAvailable)
                 throw new ConflictException("Unavailable dishes cannot be added to an order.");
 
-            var detail = order.OrderDetails.FirstOrDefault(item => item.DishId == dish.Id);
-            if (detail is null)
+            var detail = new OrderDetail
             {
-                detail = new OrderDetail
-                {
-                    OrderId = order.Id,
-                    Order = order,
-                    DishId = dish.Id,
-                    Dish = dish,
-                    Quantity = request.Quantity,
-                    UnitPrice = dish.Price,
-                    UnitCost = dish.Cost
-                };
-                order.OrderDetails.Add(detail);
-                await orders.AddDetailAsync(detail, cancellationToken);
-            }
-            else
-            {
-                if (request.Quantity > int.MaxValue - detail.Quantity)
-                    throw OrderValidation.InvalidQuantity();
-                detail.Quantity = checked(detail.Quantity + request.Quantity);
-            }
+                OrderId = order.Id,
+                Order = order,
+                DishId = dish.Id,
+                Dish = dish,
+                Quantity = request.Quantity,
+                UnitPrice = dish.Price,
+                UnitCost = dish.Cost,
+                Observations = OrderValidation.NormalizeObservations(request.Observations)
+            };
+            order.OrderDetails.Add(detail);
+            await orders.AddDetailAsync(detail, cancellationToken);
 
+            OrderTotals.Recalculate(order);
+            orders.Update(order);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await unitOfWork.CommitTransactionAsync(cancellationToken);
+            return OrderMapping.ToPublicDto(order);
+        }
+        catch
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+    }
+}
+
+public sealed class AddMiscellaneousItemHandler(IOrderRepository orders, IUnitOfWork unitOfWork)
+    : IRequestHandler<AddMiscellaneousItemCommand, OrderDto>
+{
+    public async Task<OrderDto> Handle(AddMiscellaneousItemCommand request, CancellationToken cancellationToken)
+    {
+        OrderValidation.ValidateMiscellaneous(request.Description, request.UnitPrice, request.Quantity, request.Observations);
+        await unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var order = await OrderCommands.ActiveOrderForUpdateAsync(orders, request.OrderId, cancellationToken);
+            var detail = new OrderDetail
+            {
+                OrderId = order.Id,
+                Order = order,
+                CustomDescription = request.Description.Trim(),
+                Quantity = request.Quantity,
+                UnitPrice = request.UnitPrice,
+                UnitCost = null,
+                Observations = OrderValidation.NormalizeObservations(request.Observations)
+            };
+            order.OrderDetails.Add(detail);
+            await orders.AddDetailAsync(detail, cancellationToken);
             OrderTotals.Recalculate(order);
             orders.Update(order);
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -206,16 +234,17 @@ public sealed class SetOrderItemQuantityHandler(
         try
         {
             var order = await OrderCommands.ActiveOrderForUpdateAsync(orders, request.OrderId, cancellationToken);
-            var detail = order.OrderDetails.FirstOrDefault(item => item.DishId == request.DishId)
-                ?? throw new NotFoundException("The dish is not part of this order.");
-            if (request.Quantity > detail.Quantity)
+            var detail = order.OrderDetails.FirstOrDefault(item => item.Id == request.OrderDetailId)
+                ?? throw new NotFoundException("The order line was not found.");
+            if (request.Quantity > detail.Quantity && detail.DishId.HasValue)
             {
-                var dish = await dishes.GetByIdWithCategoryAsync(request.DishId, cancellationToken)
-                    ?? throw new NotFoundException($"Dish {request.DishId} was not found.");
+                var dish = await dishes.GetByIdWithCategoryAsync(detail.DishId.Value, cancellationToken)
+                    ?? throw new NotFoundException($"Dish {detail.DishId.Value} was not found.");
                 if (!dish.IsAvailable)
                     throw new ConflictException("Unavailable dishes cannot be added to an order.");
             }
             detail.Quantity = request.Quantity;
+            detail.Observations = OrderValidation.NormalizeObservations(request.Observations);
             OrderTotals.Recalculate(order);
             orders.Update(order);
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -239,8 +268,8 @@ public sealed class RemoveOrderItemHandler(IOrderRepository orders, IUnitOfWork 
         try
         {
             var order = await OrderCommands.ActiveOrderForUpdateAsync(orders, request.OrderId, cancellationToken);
-            var detail = order.OrderDetails.FirstOrDefault(item => item.DishId == request.DishId)
-                ?? throw new NotFoundException("The dish is not part of this order.");
+            var detail = order.OrderDetails.FirstOrDefault(item => item.Id == request.OrderDetailId)
+                ?? throw new NotFoundException("The order line was not found.");
             order.OrderDetails.Remove(detail);
             orders.DeleteDetail(detail);
             OrderTotals.Recalculate(order);
@@ -296,17 +325,17 @@ internal static class OrderMapping
         order.Id, order.TableId, order.Table?.TableNumber, order.WaiterId,
         order.Waiter?.Username ?? string.Empty, order.OrderedAt, order.ClosedAt, order.Status,
         order.Total, order.OrderDetails.Select(detail => new OrderDetailDto(
-            detail.Id, detail.DishId, detail.Dish?.Name ?? string.Empty, detail.Quantity,
-            detail.UnitPrice, detail.UnitPrice * detail.Quantity)).ToArray());
+            detail.Id, detail.DishId, detail.CustomDescription ?? detail.Dish?.Name ?? "Misceláneo", detail.Quantity,
+            detail.UnitPrice, detail.UnitPrice * detail.Quantity, detail.Observations, detail.DishId is null)).ToArray());
 
     public static AdminOrderDto ToAdminDto(Order order) => new(
         order.Id, order.TableId, order.Table?.TableNumber, order.WaiterId,
         order.Waiter?.Username ?? string.Empty, order.OrderedAt, order.ClosedAt, order.Status,
         order.Total,
-        order.OrderDetails.Sum(detail => detail.UnitCost * detail.Quantity),
+        order.OrderDetails.Any(detail => detail.UnitCost is null) ? null : order.OrderDetails.Sum(detail => detail.UnitCost!.Value * detail.Quantity),
         order.OrderDetails.Select(detail => new AdminOrderDetailDto(
-            detail.Id, detail.DishId, detail.Dish?.Name ?? string.Empty, detail.Quantity,
-            detail.UnitPrice, detail.UnitCost, detail.UnitPrice * detail.Quantity)).ToArray());
+            detail.Id, detail.DishId, detail.CustomDescription ?? detail.Dish?.Name ?? "Misceláneo", detail.Quantity,
+            detail.UnitPrice, detail.UnitCost, detail.UnitPrice * detail.Quantity, detail.Observations, detail.DishId is null)).ToArray());
 }
 
 internal static class OrderTotals
@@ -327,8 +356,29 @@ internal static class OrderTotals
 
 internal static class OrderValidation
 {
+    private const decimal MaximumAmount = 9_999_999_999.99m;
+
     public static ValidationException InvalidQuantity() =>
-        new(new Dictionary<string, string[]> { ["quantity"] = ["Quantity must be greater than zero."] });
+        new(new Dictionary<string, string[]> { ["quantity"] = ["La cantidad debe ser mayor que cero."] });
+
+    public static string? NormalizeObservations(string? observations)
+    {
+        var value = observations?.Trim();
+        if (value?.Length > 1000)
+            throw new ValidationException(new Dictionary<string, string[]> { ["observations"] = ["Las observaciones no pueden superar 1000 caracteres."] });
+        return string.IsNullOrEmpty(value) ? null : value;
+    }
+
+    public static void ValidateMiscellaneous(string description, decimal price, int quantity, string? observations)
+    {
+        if (string.IsNullOrWhiteSpace(description) || description.Trim().Length > 200)
+            throw new ValidationException(new Dictionary<string, string[]> { ["description"] = ["La descripción es obligatoria y admite hasta 200 caracteres."] });
+        if (price <= 0 || price > MaximumAmount || decimal.Round(price, 2) != price)
+            throw new ValidationException(new Dictionary<string, string[]> { ["unitPrice"] = ["El precio debe ser positivo y tener como máximo dos decimales."] });
+        if (quantity <= 0)
+            throw InvalidQuantity();
+        NormalizeObservations(observations);
+    }
 }
 
 internal static class OrderCommands

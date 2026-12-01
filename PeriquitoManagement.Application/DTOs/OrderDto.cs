@@ -22,11 +22,15 @@ public sealed record AdminOrderDto(
     DateTime? ClosedAt,
     string Status,
     decimal Total,
-    decimal TotalCost,
+    decimal? TotalCost,
     IReadOnlyList<AdminOrderDetailDto> Details);
 
 public sealed record CreateOrderRequest(long TableId);
 
-public sealed record AddOrderItemRequest(long DishId, int Quantity);
+public sealed record AddOrderItemRequest(long DishId, int Quantity, string? Observations = null);
+
+public sealed record AddMiscellaneousItemRequest(string Description, decimal UnitPrice, int Quantity, string? Observations = null);
 
 public sealed record SetOrderItemQuantityRequest(int Quantity);
+
+public sealed record UpdateOrderItemRequest(int Quantity, string? Observations = null);

@@ -18,7 +18,7 @@ public sealed class DashboardRepository(PeriquitoDbContext context) : IDashboard
                 SELECT s.id,
                        s.total_amount,
                        s.gross_profit,
-                       COALESCE(SUM(detail.unit_cost * detail.quantity), 0)::numeric(12,2) AS "Cost"
+                       CASE WHEN COUNT(detail.id) = COUNT(detail.unit_cost) THEN COALESCE(SUM(detail.unit_cost * detail.quantity), 0)::numeric(12,2) ELSE NULL END AS "Cost"
                 FROM sales AS s
                 LEFT JOIN order_details AS detail ON detail.order_id = s.order_id
                 WHERE s.sold_at >= COALESCE({fromUtc}, '-infinity'::timestamptz)
@@ -27,8 +27,8 @@ public sealed class DashboardRepository(PeriquitoDbContext context) : IDashboard
             )
             SELECT COUNT(*)::bigint AS "SalesCount",
                    COALESCE(SUM(total_amount), 0)::numeric(12,2) AS "Revenue",
-                   COALESCE(SUM(gross_profit), 0)::numeric(12,2) AS "GrossProfit",
-                   COALESCE(SUM("Cost"), 0)::numeric(12,2) AS "Cost"
+                   CASE WHEN COUNT(*) = COUNT(gross_profit) THEN COALESCE(SUM(gross_profit), 0)::numeric(12,2) ELSE NULL END AS "GrossProfit",
+                   CASE WHEN COUNT(*) = COUNT("Cost") THEN COALESCE(SUM("Cost"), 0)::numeric(12,2) ELSE NULL END AS "Cost"
             FROM sale_costs
             """).FirstAsync(cancellationToken);
 
@@ -46,7 +46,7 @@ public sealed class DashboardRepository(PeriquitoDbContext context) : IDashboard
                        s.sold_at,
                        s.total_amount,
                        s.gross_profit,
-                       COALESCE(SUM(detail.unit_cost * detail.quantity), 0)::numeric(12,2) AS "Cost"
+                       CASE WHEN COUNT(detail.id) = COUNT(detail.unit_cost) THEN COALESCE(SUM(detail.unit_cost * detail.quantity), 0)::numeric(12,2) ELSE NULL END AS "Cost"
                 FROM sales AS s
                 LEFT JOIN order_details AS detail ON detail.order_id = s.order_id
                 WHERE s.sold_at >= COALESCE({fromUtc}, '-infinity'::timestamptz)
@@ -55,8 +55,8 @@ public sealed class DashboardRepository(PeriquitoDbContext context) : IDashboard
             )
             SELECT (sold_at AT TIME ZONE 'America/Lima')::date AS "LocalDate",
                    COALESCE(SUM(total_amount), 0)::numeric(12,2) AS "Revenue",
-                   COALESCE(SUM(gross_profit), 0)::numeric(12,2) AS "GrossProfit",
-                   COALESCE(SUM("Cost"), 0)::numeric(12,2) AS "Cost",
+                   CASE WHEN COUNT(*) = COUNT(gross_profit) THEN COALESCE(SUM(gross_profit), 0)::numeric(12,2) ELSE NULL END AS "GrossProfit",
+                   CASE WHEN COUNT(*) = COUNT("Cost") THEN COALESCE(SUM("Cost"), 0)::numeric(12,2) ELSE NULL END AS "Cost",
                    COUNT(*)::bigint AS "SalesCount"
             FROM sale_costs
             GROUP BY (sold_at AT TIME ZONE 'America/Lima')::date
@@ -77,14 +77,16 @@ public sealed class DashboardRepository(PeriquitoDbContext context) : IDashboard
             details = details.Where(detail => detail.Order.Sale!.SoldAt < toExclusiveUtc.Value);
 
         return await details
-            .GroupBy(detail => new { detail.DishId, detail.Dish.Name })
+            .GroupBy(detail => new { detail.DishId, detail.CustomDescription, DishName = detail.Dish == null ? null : detail.Dish.Name })
             .Select(group => new DashboardProductReadModel
             {
                 DishId = group.Key.DishId,
-                DishName = group.Key.Name,
+                DishName = group.Key.CustomDescription ?? group.Key.DishName ?? "Misceláneo",
                 QuantitySold = group.Sum(detail => (long)detail.Quantity),
                 Revenue = group.Sum(detail => detail.UnitPrice * detail.Quantity),
-                Cost = group.Sum(detail => detail.UnitCost * detail.Quantity)
+                Cost = group.All(detail => detail.UnitCost.HasValue)
+                    ? group.Sum(detail => detail.UnitCost!.Value * detail.Quantity)
+                    : (decimal?)null
             })
             .OrderByDescending(product => product.QuantitySold)
             .ThenByDescending(product => product.Revenue)
@@ -135,7 +137,9 @@ public sealed class DashboardRepository(PeriquitoDbContext context) : IDashboard
                 TableNumber = sale.Order.Table == null ? null : sale.Order.Table.TableNumber,
                 WaiterUsername = sale.Order.Waiter.Username,
                 Revenue = sale.TotalAmount,
-                Cost = sale.Order.OrderDetails.Sum(detail => detail.UnitCost * detail.Quantity),
+                Cost = sale.Order.OrderDetails.All(detail => detail.UnitCost.HasValue)
+                    ? sale.Order.OrderDetails.Sum(detail => detail.UnitCost!.Value * detail.Quantity)
+                    : (decimal?)null,
                 GrossProfit = sale.GrossProfit
             })
             .ToListAsync(cancellationToken);

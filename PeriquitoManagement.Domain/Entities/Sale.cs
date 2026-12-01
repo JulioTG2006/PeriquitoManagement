@@ -13,7 +13,7 @@ public partial class Sale
 
     public decimal TotalAmount { get; set; }
 
-    public decimal GrossProfit { get; set; }
+    public decimal? GrossProfit { get; set; }
 
     public virtual Order Order { get; set; } = null!;
 }

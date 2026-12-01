@@ -55,23 +55,23 @@ export function DashboardPage() {
     {!loading && !error && data && <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <MetricCard label="Ingresos" value={formatCurrency(data.summary.revenue)} note="Ventas completadas" icon={Banknote} tone="teal" />
-        <MetricCard label="Ganancia bruta" value={formatCurrency(data.summary.grossProfit)} note="Período seleccionado" icon={ArrowUpRight} tone="navy" />
-        <MetricCard label="Costos totales" value={formatCurrency(data.summary.cost)} note="Costos de venta" icon={Coins} tone="amber" />
+        <MetricCard label="Ganancia bruta" value={maybeCurrency(data.summary.grossProfit)} note="Período seleccionado" icon={ArrowUpRight} tone="navy" />
+        <MetricCard label="Costos totales" value={maybeCurrency(data.summary.cost)} note="Costos de venta" icon={Coins} tone="amber" />
         <MetricCard label="Pedidos completados" value={String(data.summary.completedOrders)} note="Ventas registradas" icon={ClipboardCheck} tone="blue" />
         <MetricCard label="Ticket promedio" value={formatCurrency(data.summary.averageTicket)} note="Por venta completada" icon={CircleDollarSign} tone="teal" />
       </div>
       <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
         <section className="surface-card p-5 sm:p-6">
           <div className="mb-5"><h3 className="font-bold text-navy">Ingresos y ganancias por día</h3><p className="mt-1 text-xs text-slate-500">{rangeLabel}</p></div>
-          {data.dailySales.length ? <div className="h-[290px] w-full"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.dailySales} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}><CartesianGrid stroke="#e8edf1" strokeDasharray="4 4" vertical={false} /><XAxis dataKey="date" tickFormatter={formatShortDate} tickLine={false} axisLine={false} fontSize={11} /><YAxis tickFormatter={(value: number) => `S/ ${value}`} tickLine={false} axisLine={false} fontSize={11} /><Tooltip formatter={(value) => formatCurrency(Number(value))} labelFormatter={(label) => formatShortDate(String(label))} /><Line type="monotone" dataKey="revenue" name="Ingresos" stroke="#009FBB" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} /><Line type="monotone" dataKey="grossProfit" name="Ganancia bruta" stroke="#D98226" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} /></LineChart></ResponsiveContainer></div> : <EmptyState title="Sin ventas en el período" description="No hay ventas completadas para graficar en el rango seleccionado." />}
+          {data.dailySales.length ? <div className="h-[290px] w-full"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.dailySales} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}><CartesianGrid stroke="#e8edf1" strokeDasharray="4 4" vertical={false} /><XAxis dataKey="date" tickFormatter={formatShortDate} tickLine={false} axisLine={false} fontSize={11} /><YAxis tickFormatter={(value: number) => `S/ ${value}`} tickLine={false} axisLine={false} fontSize={11} /><Tooltip formatter={(value) => value == null ? "No disponible: costo desconocido" : formatCurrency(Number(value))} labelFormatter={(label) => formatShortDate(String(label))} /><Line type="monotone" dataKey="revenue" name="Ingresos" stroke="#009FBB" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} /><Line type="monotone" dataKey="grossProfit" name="Ganancia bruta (costo conocido)" stroke="#D98226" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} /></LineChart></ResponsiveContainer></div> : <EmptyState title="Sin ventas en el período" description="No hay ventas completadas para graficar en el rango seleccionado." />}
         </section>
         <section className="surface-card p-5 sm:p-6"><div className="mb-5"><h3 className="font-bold text-navy">Estado actual</h3><p className="mt-1 text-xs text-slate-500">Datos actuales del restaurante</p></div><div className="space-y-3"><StatusRow icon={Table2} label="Mesas disponibles" value={data.currentStatus.availableTables} /><StatusRow icon={Table2} label="Mesas ocupadas" value={data.currentStatus.occupiedTables} /><StatusRow icon={ClipboardCheck} label="Pedidos activos" value={data.currentStatus.activeOrders} /><StatusRow icon={Utensils} label="Insumos con stock bajo" value={data.currentStatus.lowStockIngredients} /></div></section>
       </div>
-      <section className="space-y-4"><div><h3 className="text-lg font-bold text-navy">Cinco platos más vendidos</h3><p className="mt-1 text-sm text-slate-500">Ranking según ventas registradas en el período.</p></div><DataTable rows={data.topFiveDishes} rowKey={(dish) => dish.dishId} emptyTitle="Sin platos vendidos" emptyDescription="El ranking aparecerá al completar ventas." columns={[
+      <section className="space-y-4"><div><h3 className="text-lg font-bold text-navy">Cinco platos más vendidos</h3><p className="mt-1 text-sm text-slate-500">Ranking según ventas registradas en el período.</p></div><DataTable rows={data.topFiveDishes} rowKey={(dish) => `${dish.dishId ?? "custom"}-${dish.dishName}`} emptyTitle="Sin platos vendidos" emptyDescription="El ranking aparecerá al completar ventas." columns={[
         { key: "dish", title: "Plato", render: (dish) => <span className="font-semibold text-navy">{dish.dishName}</span> },
         { key: "quantity", title: "Unidades", render: (dish) => dish.quantitySold },
         { key: "revenue", title: "Ingresos", render: (dish) => formatCurrency(dish.revenue) },
-        { key: "profit", title: "Ganancia bruta", render: (dish) => <span className="font-semibold text-teal">{formatCurrency(dish.grossProfit)}</span> },
+        { key: "profit", title: "Ganancia bruta", render: (dish) => <span className="font-semibold text-teal">{maybeCurrency(dish.grossProfit)}</span> },
       ]} /></section>
     </>}
   </div>;
@@ -80,3 +80,5 @@ export function DashboardPage() {
 function StatusRow({ icon: Icon, label, value }: { icon: typeof Table2; label: string; value: number }) {
   return <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3"><span className="flex items-center gap-3 text-sm text-slate-600"><Icon className="text-teal" size={18} />{label}</span><span className="text-lg font-bold text-navy">{value}</span></div>;
 }
+
+function maybeCurrency(value: number | null) { return value == null ? "No disponible: costo desconocido" : formatCurrency(value); }

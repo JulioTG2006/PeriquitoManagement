@@ -26,16 +26,20 @@ export const restaurantService = {
     const response = await api.post<OrderResponse>("/orders", { tableId });
     return response.data;
   },
-  async addOrderItem(orderId: number, dishId: number, quantity = 1) {
-    const response = await api.post<OrderResponse>(`/orders/${orderId}/items`, { dishId, quantity });
+  async addOrderItem(orderId: number, dishId: number, quantity = 1, observations?: string) {
+    const response = await api.post<OrderResponse>(`/orders/${orderId}/items`, { dishId, quantity, observations });
     return response.data;
   },
-  async setOrderItemQuantity(orderId: number, dishId: number, quantity: number) {
-    const response = await api.put<OrderResponse>(`/orders/${orderId}/items/${dishId}`, { quantity });
+  async setOrderItemQuantity(orderId: number, detailId: number, quantity: number, observations?: string) {
+    const response = await api.put<OrderResponse>(`/orders/${orderId}/items/${detailId}`, { quantity, observations });
     return response.data;
   },
-  async removeOrderItem(orderId: number, dishId: number) {
-    const response = await api.delete<OrderResponse>(`/orders/${orderId}/items/${dishId}`);
+  async removeOrderItem(orderId: number, detailId: number) {
+    const response = await api.delete<OrderResponse>(`/orders/${orderId}/items/${detailId}`);
+    return response.data;
+  },
+  async addMiscellaneousItem(orderId: number, payload: { description: string; unitPrice: number; quantity: number; observations?: string }) {
+    const response = await api.post<OrderResponse>(`/orders/${orderId}/miscellaneous-items`, payload);
     return response.data;
   },
   async cancelOrder(orderId: number) {

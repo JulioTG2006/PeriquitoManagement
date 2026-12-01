@@ -209,6 +209,8 @@ public partial class PeriquitoDbContext : DbContext
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("id");
             entity.Property(e => e.DishId).HasColumnName("dish_id");
+            entity.Property(e => e.CustomDescription).HasMaxLength(200).HasColumnName("custom_description");
+            entity.Property(e => e.Observations).HasMaxLength(1000).HasColumnName("observations");
             entity.Property(e => e.OrderId).HasColumnName("order_id");
             entity.Property(e => e.Quantity).HasColumnName("quantity");
             entity.Property(e => e.Subtotal)
@@ -224,7 +226,8 @@ public partial class PeriquitoDbContext : DbContext
 
             entity.HasOne(d => d.Dish).WithMany(p => p.OrderDetails)
                 .HasForeignKey(d => d.DishId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("order_details_dish_id_fkey");
 
             entity.HasOne(d => d.Order).WithMany(p => p.OrderDetails)

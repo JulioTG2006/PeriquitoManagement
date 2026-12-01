@@ -49,13 +49,13 @@ export const adminService = {
   async activeOrderForTable(tableId: number) { return (await api.get<AdminOrderDto>(`/orders/tables/${tableId}/active`)).data; },
   async orders() { return (await api.get<AdminOrderDto[]>("/orders")).data; },
   async order(id: number) { return (await api.get<AdminOrderDto>(`/orders/${id}`)).data; },
-  async addOrderItem(orderId: number, dishId: number, quantity: number) {
-    return (await api.post<AdminOrderDto>(`/orders/${orderId}/items`, { dishId, quantity })).data;
+  async addOrderItem(orderId: number, dishId: number, quantity: number, observations?: string) {
+    return (await api.post<AdminOrderDto>(`/orders/${orderId}/items`, { dishId, quantity, observations })).data;
   },
-  async setOrderItemQuantity(orderId: number, dishId: number, quantity: number) {
-    return (await api.put<AdminOrderDto>(`/orders/${orderId}/items/${dishId}`, { quantity })).data;
+  async setOrderItemQuantity(orderId: number, detailId: number, quantity: number, observations?: string) {
+    return (await api.put<AdminOrderDto>(`/orders/${orderId}/items/${detailId}`, { quantity, observations })).data;
   },
-  async removeOrderItem(orderId: number, dishId: number) { return (await api.delete<AdminOrderDto>(`/orders/${orderId}/items/${dishId}`)).data; },
+  async removeOrderItem(orderId: number, detailId: number) { return (await api.delete<AdminOrderDto>(`/orders/${orderId}/items/${detailId}`)).data; },
   async cancelOrder(orderId: number) { return (await api.post<AdminOrderDto>(`/orders/${orderId}/cancel`)).data; },
   async completeOrder(orderId: number) { return (await api.post(`/sales/orders/${orderId}/complete`)).data; },
   async sales(params: SaleReportQuery = {}) { return (await api.get<SaleDto[]>("/sales", { params })).data; },

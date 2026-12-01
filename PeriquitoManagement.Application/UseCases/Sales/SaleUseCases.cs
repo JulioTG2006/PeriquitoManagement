@@ -36,11 +36,12 @@ public sealed class CompleteOrderHandler(
                 throw new ConflictException("This order already has a sale.");
 
             var total = order.OrderDetails.Sum(detail => detail.UnitPrice * detail.Quantity);
-            var cost = order.OrderDetails.Sum(detail => detail.UnitCost * detail.Quantity);
-            var profit = total - cost;
+            var costKnown = order.OrderDetails.All(detail => detail.UnitCost.HasValue);
+            var cost = costKnown ? order.OrderDetails.Sum(detail => detail.UnitCost!.Value * detail.Quantity) : (decimal?)null;
+            decimal? profit = cost.HasValue ? total - cost.Value : null;
             if (profit < 0)
                 throw new ConflictException("The sale cannot be recorded because its gross profit would be negative.");
-            if (total > 9_999_999_999.99m || profit > 9_999_999_999.99m)
+            if (total > 9_999_999_999.99m || cost > 9_999_999_999.99m || profit > 9_999_999_999.99m)
                 throw new ConflictException("The sale amount exceeds the database numeric limit.");
 
             Table? table = null;
@@ -118,14 +119,19 @@ internal static class SaleMapping
         sale.SoldAt,
         sale.TotalAmount,
         sale.GrossProfit,
-        sale.Order.OrderDetails.Sum(detail => detail.UnitCost * detail.Quantity),
+        sale.Order.OrderDetails.All(detail => detail.UnitCost.HasValue)
+            ? sale.Order.OrderDetails.Sum(detail => detail.UnitCost!.Value * detail.Quantity)
+            : null,
         sale.Order.Table?.TableNumber,
         sale.Order.Waiter.FullName,
         sale.Order.OrderDetails.Select(detail => new SaleDetailDto(
+            detail.Id,
             detail.DishId,
-            detail.Dish.Name,
+            detail.CustomDescription ?? detail.Dish?.Name ?? "Misceláneo",
             detail.Quantity,
             detail.UnitPrice,
             detail.UnitCost,
-            detail.Subtotal ?? detail.UnitPrice * detail.Quantity)).ToArray());
+            detail.Subtotal ?? detail.UnitPrice * detail.Quantity,
+            detail.Observations,
+            detail.DishId is null)).ToArray());
 }

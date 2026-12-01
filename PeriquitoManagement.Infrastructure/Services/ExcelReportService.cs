@@ -36,7 +36,7 @@ public sealed class ExcelReportService : IExcelReportService
         sheet.Cell(4, 2).Value = "Valor";
         SetHeader(sheet.Range(4, 1, 4, 2));
 
-        var rows = new (string Label, object Value, bool Money)[]
+        var rows = new (string Label, object? Value, bool Money)[]
         {
             ("Ingresos", report.Summary.Revenue, true),
             ("Ganancia bruta", report.Summary.GrossProfit, true),
@@ -57,6 +57,10 @@ public sealed class ExcelReportService : IExcelReportService
         }
 
         sheet.Range(4, 1, 9, 2).SetAutoFilter();
+        sheet.Range(10, 1, 10, 2).Merge();
+        sheet.Cell(10, 1).Value = "Costos y ganancias vacíos indican que una venta contiene Misceláneos sin costo histórico conocido.";
+        sheet.Cell(10, 1).Style.Font.Italic = true;
+        sheet.Cell(10, 1).Style.Font.FontColor = XLColor.FromHtml("5B6573");
         sheet.SheetView.FreezeRows(4);
         sheet.Column(1).Width = 30;
         sheet.Column(2).Width = 22;
@@ -93,8 +97,8 @@ public sealed class ExcelReportService : IExcelReportService
         sheet.Range(4, 1, Math.Max(4, lastDataRow), headers.Length).SetAutoFilter();
         WriteTotals(sheet, row, 8, $"TOTAL ({report.Sales.Count} ventas)", 0,
             report.Sales.Sum(sale => sale.Revenue),
-            report.Sales.Sum(sale => sale.Cost),
-            report.Sales.Sum(sale => sale.GrossProfit));
+            SumIfKnown(report.Sales.Select(sale => sale.Cost)),
+            SumIfKnown(report.Sales.Select(sale => sale.GrossProfit)));
         sheet.Cell(row, 2).Clear(XLClearOptions.Contents);
         sheet.SheetView.FreezeRows(4);
         sheet.Columns(1, 8).AdjustToContents(10, 40);
@@ -123,10 +127,16 @@ public sealed class ExcelReportService : IExcelReportService
         sheet.Range(4, 1, Math.Max(4, lastDataRow), headers.Length).SetAutoFilter();
         WriteTotals(sheet, row, 5, "TOTAL", report.Products.Sum(product => product.QuantitySold),
             report.Products.Sum(product => product.Revenue),
-            report.Products.Sum(product => product.Cost),
-            report.Products.Sum(product => product.GrossProfit));
+            SumIfKnown(report.Products.Select(product => product.Cost)),
+            SumIfKnown(report.Products.Select(product => product.GrossProfit)));
         sheet.SheetView.FreezeRows(4);
         sheet.Columns(1, 5).AdjustToContents(12, 40);
+    }
+
+    private static decimal? SumIfKnown(IEnumerable<decimal?> values)
+    {
+        var materialized = values.ToArray();
+        return materialized.Any(value => value is null) ? null : materialized.Sum(value => value!.Value);
     }
 
     private static void SetTitle(IXLWorksheet sheet, int lastColumn, SalesReportDataDto report)
@@ -176,8 +186,8 @@ public sealed class ExcelReportService : IExcelReportService
         string label,
         long quantityOrCount,
         decimal revenue,
-        decimal cost,
-        decimal grossProfit)
+        decimal? cost,
+        decimal? grossProfit)
     {
         sheet.Cell(row, 1).Value = label;
         if (columns == 8)

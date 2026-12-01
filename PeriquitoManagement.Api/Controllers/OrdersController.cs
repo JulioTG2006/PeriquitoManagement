@@ -71,27 +71,38 @@ public sealed class OrdersController(ISender sender) : ControllerBase
         CancellationToken cancellationToken)
     {
         return Ok(await sender.Send(
-            new AddOrderItemCommand(orderId, request.DishId, request.Quantity), cancellationToken));
+            new AddOrderItemCommand(orderId, request.DishId, request.Quantity, request.Observations), cancellationToken));
     }
 
-    [HttpPut("{orderId:long}/items/{dishId:long}")]
+    [HttpPut("{orderId:long}/items/{detailId:long}")]
     public async Task<ActionResult<OrderDto>> SetItemQuantity(
         long orderId,
-        long dishId,
-        [FromBody] SetOrderItemQuantityRequest request,
+        long detailId,
+        [FromBody] UpdateOrderItemRequest request,
         CancellationToken cancellationToken)
     {
         return Ok(await sender.Send(
-            new SetOrderItemQuantityCommand(orderId, dishId, request.Quantity), cancellationToken));
+            new SetOrderItemQuantityCommand(orderId, detailId, request.Quantity, request.Observations), cancellationToken));
     }
 
-    [HttpDelete("{orderId:long}/items/{dishId:long}")]
+    [HttpDelete("{orderId:long}/items/{detailId:long}")]
     public async Task<ActionResult<OrderDto>> RemoveItem(
         long orderId,
-        long dishId,
+        long detailId,
         CancellationToken cancellationToken)
     {
-        return Ok(await sender.Send(new RemoveOrderItemCommand(orderId, dishId), cancellationToken));
+        return Ok(await sender.Send(new RemoveOrderItemCommand(orderId, detailId), cancellationToken));
+    }
+
+
+    [HttpPost("{orderId:long}/miscellaneous-items")]
+    public async Task<ActionResult<OrderDto>> AddMiscellaneousItem(
+        long orderId,
+        [FromBody] AddMiscellaneousItemRequest request,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await sender.Send(new AddMiscellaneousItemCommand(
+            orderId, request.Description, request.UnitPrice, request.Quantity, request.Observations), cancellationToken));
     }
 
     [HttpPost("{orderId:long}/cancel")]

@@ -249,23 +249,38 @@ Content-Type: application/json
 
 {
   "dishId": {{DishId}},
-  "quantity": 2
+  "quantity": 2,
+  "observations": "Sin cebolla"
 }
 
 ###
 
-PUT {{PeriquitoManagement.Api_HostAddress}}/api/orders/{{OrderId}}/items/{{DishId}}
+PUT {{PeriquitoManagement.Api_HostAddress}}/api/orders/{{OrderId}}/items/{{OrderDetailId}}
 Authorization: Bearer {{MeseroToken}}
 Content-Type: application/json
 
 {
-  "quantity": 3
+  "quantity": 3,
+  "observations": "Sin picante"
 }
 
 ###
 
-DELETE {{PeriquitoManagement.Api_HostAddress}}/api/orders/{{OrderId}}/items/{{DishId}}
+DELETE {{PeriquitoManagement.Api_HostAddress}}/api/orders/{{OrderId}}/items/{{OrderDetailId}}
 Authorization: Bearer {{MeseroToken}}
+
+###
+
+POST {{PeriquitoManagement.Api_HostAddress}}/api/orders/{{OrderId}}/miscellaneous-items
+Authorization: Bearer {{MeseroToken}}
+Content-Type: application/json
+
+{
+  "description": "Botella de agua",
+  "unitPrice": 4.50,
+  "quantity": 2,
+  "observations": "Sin hielo"
+}
 
 ###
 
